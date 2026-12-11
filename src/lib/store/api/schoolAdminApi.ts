@@ -114,6 +114,13 @@ export interface StaffListItem {
   userId?: string; // For backward compatibility
 }
 
+export interface AccountStatusCounts {
+  active: number;
+  pending: number;
+  suspended: number;
+  archived: number;
+}
+
 export interface StaffListMeta {
   total: number;
   page: number;
@@ -121,11 +128,7 @@ export interface StaffListMeta {
   totalPages: number;
   hasNext: boolean;
   hasPrev: boolean;
-  statusCounts?: {
-    active: number;
-    pending: number;
-    suspended: number;
-  };
+  statusCounts?: AccountStatusCounts;
 }
 
 export interface StaffListResponse {
@@ -389,6 +392,7 @@ export interface ClassTeacher {
   email: string | null;
   subject: string | null;
   isPrimary: boolean;
+  isFormTeacher?: boolean;
   createdAt: string;
 }
 
@@ -857,6 +861,7 @@ export interface PaginatedResponse<T> {
   page: number;
   limit: number;
   totalPages: number;
+  statusCounts?: AccountStatusCounts;
 }
 
 // Session types
@@ -3594,7 +3599,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       invalidatesTags: (result, error, { schoolId }) => [{ type: 'School', id: schoolId }],
     }),
     // Get students list
-    getStudents: builder.query<ResponseDto<PaginatedResponse<StudentWithEnrollment> & { statusCounts?: Record<string, number> }>, { schoolId: string; page?: number; limit?: number; schoolType?: string; search?: string; status?: 'active' | 'pending' | 'suspended' }>({
+    getStudents: builder.query<ResponseDto<PaginatedResponse<StudentWithEnrollment>>, { schoolId: string; page?: number; limit?: number; schoolType?: string; search?: string; status?: 'active' | 'pending' | 'suspended' }>({
       query: ({ schoolId, ...params }) => {
         const queryParams = new URLSearchParams();
         if (params.page) queryParams.append('page', params.page.toString());
@@ -3615,9 +3620,9 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
           totalPages: number;
           hasNext?: boolean;
           hasPrev?: boolean;
-          statusCounts?: Record<string, number>;
+          statusCounts?: AccountStatusCounts;
         }>
-      ): ResponseDto<PaginatedResponse<StudentWithEnrollment> & { statusCounts?: Record<string, number> }> => ({
+      ): ResponseDto<PaginatedResponse<StudentWithEnrollment>> => ({
         ...response,
         data: {
           items: response.data?.data ?? response.data?.items ?? [],
@@ -3921,13 +3926,14 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
     }),
     getClassGradesGroupedByStudents: builder.query<
       ResponseDto<any[]>,
-      { schoolId: string; classId: string; subject?: string; termId?: string; gradeType?: 'CA' | 'ASSIGNMENT' | 'EXAM' }
+      { schoolId: string; classId: string; subject?: string; termId?: string; gradeType?: 'CA' | 'ASSIGNMENT' | 'EXAM'; report?: boolean }
     >({
-      query: ({ schoolId, classId, subject, termId, gradeType }) => {
+      query: ({ schoolId, classId, subject, termId, gradeType, report }) => {
         const queryParams = new URLSearchParams();
         if (subject) queryParams.append('subject', subject);
         if (termId) queryParams.append('termId', termId);
         if (gradeType) queryParams.append('gradeType', gradeType);
+        if (report) queryParams.append('report', '1');
         const queryString = queryParams.toString();
         return `/schools/${schoolId}/grades/classes/${classId}/students${queryString ? `?${queryString}` : ''}`;
       },

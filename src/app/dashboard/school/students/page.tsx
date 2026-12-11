@@ -144,9 +144,9 @@ function StudentsPageContent() {
     // Server-side counts cover every page; fall back to the current page only for older backends
     const counts = pagination?.statusCounts;
     const onPage = (status: string) => students.filter(s => s.user?.accountStatus === status).length;
-    const active = counts?.ACTIVE ?? onPage('ACTIVE');
-    const pending = counts?.SHADOW ?? onPage('SHADOW');
-    const suspended = counts?.SUSPENDED ?? onPage('SUSPENDED');
+    const active = counts?.active ?? onPage('ACTIVE');
+    const pending = counts?.pending ?? onPage('SHADOW');
+    const suspended = counts?.suspended ?? onPage('SUSPENDED');
 
     // With a status tab picked the server total is that tab's; "All" is the sum of the tabs.
     return { total: filter === 'all' ? total : active + pending + suspended, active, pending, suspended };
