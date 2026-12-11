@@ -15,6 +15,7 @@ export type SetupStepId =
   | 'subjects'
   | 'classes'
   | 'staff'
+  | 'schoolDay'
   | 'timetable'
   | 'curriculum'
   | 'students'
@@ -23,7 +24,7 @@ export type SetupStepId =
   | 'holidays';
 
 /** Shown only until done — hide on later terms once foundation is in place. */
-const FOUNDATION_STEP_IDS: SetupStepId[] = ['subjects', 'classes', 'staff', 'students'];
+const FOUNDATION_STEP_IDS: SetupStepId[] = ['subjects', 'classes', 'staff', 'schoolDay', 'students'];
 
 /** Re-evaluated every active term. */
 const TERM_STEP_IDS: SetupStepId[] = [
@@ -105,11 +106,19 @@ function buildSteps(
   const all: SetupStep[] = [
     {
       id: 'session',
-      title: `Start ${terminology.periodSingular.toLowerCase()}`,
-      description: `Activate a session and ${terminology.periodSingular.toLowerCase()} so the rest of the school year can run.`,
-      href: '/dashboard/school/settings/session',
+      title: 'Set up the school year',
+      description: `Set the year's ${terminology.periodSingular.toLowerCase()} dates so the rest of the school can run.`,
+      href: '/dashboard/school/calendar',
       done: !!p?.hasActiveSession,
       scope: 'term',
+    },
+    {
+      id: 'classes',
+      title: `Add ${terminology.classPlural.toLowerCase()}`,
+      description: `Set up ${terminology.classPlural.toLowerCase()} and arms so students and timetables have a home.`,
+      href: '/dashboard/school/courses',
+      done: hasClasses,
+      scope: 'foundation',
     },
     {
       id: 'subjects',
@@ -122,16 +131,6 @@ function buildSteps(
       scope: 'foundation',
     },
     {
-      id: 'classes',
-      title: `Add ${terminology.classPlural.toLowerCase()}`,
-      description: `Set up ${terminology.classPlural.toLowerCase()} and arms so students and timetables have a home.`,
-      href: hasClasses
-        ? '/dashboard/school/courses'
-        : '/dashboard/school/courses?action=add',
-      done: hasClasses,
-      scope: 'foundation',
-    },
-    {
       id: 'staff',
       title: `Invite ${terminology.staff.toLowerCase()}`,
       description: `Add at least one ${terminology.staffSingular.toLowerCase()} to teach and manage classes.`,
@@ -139,6 +138,24 @@ function buildSteps(
         ? '/dashboard/school/staff'
         : '/dashboard/school/staff/add',
       done: hasStaff,
+      scope: 'foundation',
+    },
+    {
+      id: 'students',
+      title: 'Admit students',
+      description: 'Enroll your first students so classes and results have people in them.',
+      href: hasStudents
+        ? '/dashboard/school/students'
+        : '/dashboard/school/students?new=true',
+      done: hasStudents,
+      scope: 'foundation',
+    },
+    {
+      id: 'schoolDay',
+      title: 'Check your school day',
+      description: 'When the day starts and ends, how many lessons, and when break and lunch are. Every timetable is built on it.',
+      href: '/dashboard/school/timetables?action=school-day',
+      done: !!p?.hasSchoolDay,
       scope: 'foundation',
     },
     {
@@ -162,16 +179,6 @@ function buildSteps(
         : '/dashboard/school/courses',
       done: hasCurriculum,
       scope: 'term',
-    },
-    {
-      id: 'students',
-      title: 'Admit students',
-      description: 'Enroll your first students so classes and results have people in them.',
-      href: hasStudents
-        ? '/dashboard/school/students'
-        : '/dashboard/school/students?new=true',
-      done: hasStudents,
-      scope: 'foundation',
     },
     {
       id: 'midterm',
@@ -227,6 +234,7 @@ export function useSchoolSetupProgress() {
         !permissionsReady ||
         !canSeeSchoolOverview ||
         (!currentType && availableTypes.length > 0),
+      refetchOnMountOrArgChange: 30,
     }
   );
 

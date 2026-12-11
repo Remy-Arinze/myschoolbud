@@ -58,7 +58,15 @@ export function PhoneInput({
       <LibPhoneInput
         defaultCountry={defaultCountry}
         value={value}
-        onChange={(phone) => onChange(phone)}
+        // The country code can't be deleted, so clearing the field and typing a number keeps +234.
+        forceDialCode
+        onChange={(phone, meta) => {
+          // People type local numbers with the trunk 0 (0803...); in international form it goes.
+          const dial = `+${meta.country.dialCode}`;
+          const fixed = phone.startsWith(`${dial}0`) ? dial + phone.slice(dial.length + 1) : phone;
+          // An untouched field holds only the dial code: report it as empty so "required" still works.
+          onChange(fixed === dial ? '' : fixed);
+        }}
         preferredCountries={PREFERRED_COUNTRIES as CountryIso2[]}
         disabled={disabled}
         placeholder={placeholder}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
+import { animate, motion, useAnimationControls, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { cn } from '@/lib/utils';
 
@@ -109,24 +110,42 @@ const TILE_TONES = {
   },
 } as const;
 
-/** Animates a formatted number from 0 once it scrolls into view. */
+/** Animates a formatted number; tweens again whenever the value changes. */
 function CountUp({ value }: { value: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
+  const lastNumeric = useRef<number | null>(null);
 
   useEffect(() => {
     const el = ref.current;
+    if (!el) return;
     const target = Number(value.replace(/,/g, ''));
-    if (!el || !Number.isFinite(target) || prefersReducedMotion()) return;
-    const counter = { n: 0 };
+    if (!Number.isFinite(target) || prefersReducedMotion()) {
+      el.textContent = value;
+      if (Number.isFinite(target)) lastNumeric.current = target;
+      return;
+    }
+
+    const start = lastNumeric.current ?? 0;
+    lastNumeric.current = target;
+    el.textContent = Math.round(start).toLocaleString();
+    if (start === target) {
+      el.textContent = value;
+      return;
+    }
+
+    const counter = { n: start };
     const ctx = gsap.context(() => {
       gsap.to(counter, {
         n: target,
-        duration: 1.4,
+        duration: start === 0 ? 1.2 : 0.7,
         ease: 'power2.out',
+        overwrite: true,
         onUpdate: () => {
           el.textContent = Math.round(counter.n).toLocaleString();
         },
-        scrollTrigger: { trigger: el, start: 'top 95%', once: true },
+        onComplete: () => {
+          el.textContent = value;
+        },
       });
     }, el);
     return () => ctx.revert();
@@ -212,41 +231,74 @@ export function ProgressRing({
   const circumference = 2 * Math.PI * radius;
   const arcRef = useRef<SVGCircleElement>(null);
   const numRef = useRef<HTMLSpanElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const centerRef = useRef<HTMLDivElement>(null);
+  const tickRef = useRef<SVGPathElement>(null);
+  const lastPercent = useRef<number | null>(null);
 
   useEffect(() => {
     const arc = arcRef.current;
     const num = numRef.current;
     if (!arc || !num) return;
+    const start = lastPercent.current ?? 0;
+    lastPercent.current = clamped;
+    const tick = tickRef.current;
+    const done = clamped >= 100;
     if (prefersReducedMotion()) {
       arc.style.strokeDashoffset = String(circumference * (1 - clamped / 100));
+      num.textContent = `${Math.round(clamped)}%`;
+      if (tick) tick.style.strokeDashoffset = done ? '0' : '1';
+      if (centerRef.current) centerRef.current.style.opacity = done ? '0' : '1';
       return;
     }
-    const counter = { n: 0 };
+    const counter = { n: start };
     const ctx = gsap.context(() => {
-      const tl = gsap.timeline({ scrollTrigger: { trigger: arc, start: 'top 95%', once: true } });
+      const tl = gsap.timeline({ overwrite: true });
       tl.fromTo(
         arc,
-        { strokeDashoffset: circumference },
-        { strokeDashoffset: circumference * (1 - clamped / 100), duration: 1.5, ease: 'power3.out' },
-        0.15,
-      ).to(
+        { strokeDashoffset: circumference * (1 - start / 100) },
+        {
+          strokeDashoffset: circumference * (1 - clamped / 100),
+          duration: start === 0 ? 1.2 : 0.7,
+          ease: 'power3.out',
+        },
+        0,
+      ).fromTo(
         counter,
+        { n: start },
         {
           n: clamped,
-          duration: 1.5,
+          duration: start === 0 ? 1.2 : 0.7,
           ease: 'power3.out',
           onUpdate: () => {
             num.textContent = `${Math.round(counter.n)}%`;
           },
+          onComplete: () => {
+            num.textContent = `${Math.round(clamped)}%`;
+          },
         },
-        0.15,
+        0,
       );
+      // Progress went up since last time: a small pop so the change is felt, not just read.
+      if (start > 0 && clamped > start && wrapRef.current) {
+        tl.fromTo(wrapRef.current, { scale: 1 }, { scale: 1.06, duration: 0.18, ease: 'power2.out', yoyo: true, repeat: 1 }, 0.35);
+      }
+      // Everything done: the number gives way to a tick that draws itself.
+      if (tick && centerRef.current) {
+        if (done) {
+          tl.to(centerRef.current, { opacity: 0, scale: 0.8, duration: 0.25, ease: 'power2.in' }, '>-0.1')
+            .fromTo(tick, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.5, ease: 'power3.out' }, '>-0.05');
+        } else {
+          gsap.set(tick, { strokeDashoffset: 1 });
+          gsap.set(centerRef.current, { opacity: 1, scale: 1 });
+        }
+      }
     });
     return () => ctx.revert();
   }, [clamped, circumference]);
 
   return (
-    <div className="relative flex-shrink-0" style={{ width: size, height: size }}>
+    <div ref={wrapRef} className="relative flex-shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
         <circle
           cx={size / 2}
@@ -269,7 +321,21 @@ export function ProgressRing({
           strokeDashoffset={circumference}
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
+      <svg viewBox="0 0 24 24" className="pointer-events-none absolute inset-0 m-auto" style={{ width: size * 0.34, height: size * 0.34 }} aria-hidden>
+        <path
+          ref={tickRef}
+          d="M5 12.5l4.5 4.5L19 7.5"
+          fill="none"
+          strokeWidth={2.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          pathLength={1}
+          strokeDasharray={1}
+          strokeDashoffset={1}
+          className={onDark ? 'stroke-white' : 'stroke-[var(--agora-blue)]'}
+        />
+      </svg>
+      <div ref={centerRef} className="absolute inset-0 flex flex-col items-center justify-center">
         <span ref={numRef} className="text-2xl font-semibold tabular-nums">
           0%
         </span>
@@ -277,4 +343,134 @@ export function ProgressRing({
       </div>
     </div>
   );
+}
+
+/**
+ * A ring split into one segment per item (setup steps, or the term's weeks).
+ * Done segments draw in one after another; the current one breathes; the number
+ * counts up; a segment that turns done later draws in and the ring pops.
+ */
+export function SegmentedRing({
+  segments,
+  size = 120,
+  stroke = 10,
+  label,
+  onDark = false,
+}: {
+  segments: { done: boolean; current?: boolean; title?: string }[];
+  size?: number;
+  stroke?: number;
+  label?: string;
+  onDark?: boolean;
+}) {
+  const reduce = useReducedMotion();
+  const n = Math.max(1, segments.length);
+  const doneCount = segments.filter((s) => s.done).length;
+  const percent = Math.round((doneCount / n) * 100);
+  const r = (size - stroke) / 2;
+  const c = size / 2;
+  // Gap between segments shrinks as their number grows, so 14 weeks still read as a ring.
+  // Round caps reach stroke/2 past each end, so the visible gap needs that added back.
+  const capDeg = (stroke / r) * (180 / Math.PI);
+  const gapDeg = Math.min(capDeg + 6, (360 / n) * 0.55);
+  const seg = 360 / n;
+
+  const count = useMotionValue(0);
+  const shown = useTransform(count, (v) => `${Math.round(v)}%`);
+  const controls = useAnimationControls();
+  const lastDone = useRef<number | null>(null);
+
+  useEffect(() => {
+    const first = lastDone.current === null;
+    const grew = !first && doneCount > (lastDone.current ?? 0);
+    lastDone.current = doneCount;
+    if (reduce) {
+      count.set(percent);
+      return;
+    }
+    const a = animate(count, percent, { duration: first ? 0.25 + doneCount * 0.09 + 0.4 : 0.6, ease: [0.22, 1, 0.36, 1] });
+    if (grew) controls.start({ scale: [1, 1.07, 1], transition: { duration: 0.45, ease: 'easeOut' } });
+    return () => a.stop();
+  }, [percent, doneCount, reduce, count, controls]);
+
+  const track = onDark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.08)';
+  const fill = onDark ? '#fff' : 'var(--agora-blue)';
+  const complete = doneCount === n && n > 0;
+  // Order in which done segments draw: by position, so the ring fills clockwise.
+  let drawOrder = 0;
+
+  return (
+    <motion.div animate={controls} whileHover={reduce ? undefined : { rotate: 4 }} transition={{ type: 'spring', stiffness: 200, damping: 14 }} className="relative flex-shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+        {segments.map((s, i) => {
+          const start = i * seg + gapDeg / 2;
+          const end = (i + 1) * seg - gapDeg / 2;
+          const d = arcPath(c, c, r, start, end);
+          const order = s.done ? drawOrder++ : 0;
+          return (
+            <g key={i}>
+              <path d={d} fill="none" stroke={track} strokeWidth={stroke} strokeLinecap="round" />
+              {s.current && !s.done && (
+                <motion.path
+                  d={d}
+                  fill="none"
+                  stroke={fill}
+                  strokeWidth={stroke}
+                  strokeLinecap="round"
+                  initial={{ opacity: 0 }}
+                  animate={reduce ? { opacity: 0.45 } : { opacity: [0.15, 0.6, 0.15] }}
+                  transition={reduce ? undefined : { duration: 2, repeat: Infinity, ease: 'easeInOut', delay: 0.4 + doneCount * 0.09 }}
+                />
+              )}
+              <motion.path
+                d={d}
+                fill="none"
+                stroke={fill}
+                strokeWidth={stroke}
+                strokeLinecap="round"
+                initial={{ pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: s.done ? 1 : 0, opacity: s.done ? 1 : 0 }}
+                transition={reduce ? { duration: 0 } : { delay: s.done ? 0.2 + order * 0.09 : 0, duration: 0.45, ease: [0.65, 0, 0.35, 1] }}
+              >
+                {s.title && <title>{`${s.title}${s.done ? ' (done)' : ''}`}</title>}
+              </motion.path>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        {complete ? (
+          <svg viewBox="0 0 24 24" style={{ width: size * 0.32, height: size * 0.32 }} aria-label="Complete">
+            <motion.path
+              d="M5 12.5l4.5 4.5L19 7.5"
+              fill="none"
+              stroke={fill}
+              strokeWidth={2.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={reduce ? false : { pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ delay: 0.25 + n * 0.09, duration: 0.45, ease: [0.65, 0, 0.35, 1] }}
+            />
+          </svg>
+        ) : (
+          <>
+            <motion.span className="text-2xl font-semibold tabular-nums">{shown}</motion.span>
+            {label && <span className="text-[11px] opacity-70">{label}</span>}
+          </>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number) {
+  const p = (deg: number) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  };
+  const [sx, sy] = p(startDeg);
+  const [ex, ey] = p(endDeg);
+  const large = endDeg - startDeg > 180 ? 1 : 0;
+  return `M ${sx} ${sy} A ${r} ${r} 0 ${large} 1 ${ex} ${ey}`;
 }

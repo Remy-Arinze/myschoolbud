@@ -54,6 +54,7 @@ import {
 } from '@/lib/store/api/schoolAdminApi';
 import { useSchoolType } from '@/hooks/useSchoolType';
 import toast from 'react-hot-toast';
+import { FinanceGate, FinanceGateModal, financeGateFrom } from '@/components/bursary/FinanceGateModal';
 
 // Component to display historical grades modal
 function HistoricalGradesModal({
@@ -436,6 +437,7 @@ export default function ApplicationsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showAcceptTransferModal, setShowAcceptTransferModal] = useState(false);
   const [showGenerateTacModal, setShowGenerateTacModal] = useState(false);
+  const [financeGate, setFinanceGate] = useState<FinanceGate | null>(null);
   const [showTacDisplayModal, setShowTacDisplayModal] = useState<{
     tac: string;
     studentId: string;
@@ -620,7 +622,7 @@ export default function ApplicationsPage() {
     );
   }, [students, studentSearchQuery]);
 
-  const handleGenerateTac = async () => {
+  const handleGenerateTac = async (financeOverrideReason?: string) => {
     if (!selectedStudentId) {
       toast.error('Please select a student');
       return;
@@ -630,7 +632,9 @@ export default function ApplicationsPage() {
       const result = await generateTac({
         schoolId: schoolId!,
         studentId: selectedStudentId,
+        financeOverrideReason,
       }).unwrap();
+      setFinanceGate(null);
 
       if (result.data) {
         setShowTacDisplayModal({
@@ -645,6 +649,13 @@ export default function ApplicationsPage() {
         toast.success('TAC generated successfully');
       }
     } catch (error: any) {
+      // Bursary transfer gate (ADR-025): unpaid fees → explain and, if WARN, ask for a reason.
+      const gate = financeGateFrom(error);
+      if (gate) {
+        const s = students.find((x: any) => x.id === selectedStudentId);
+        setFinanceGate({ ...gate, studentId: selectedStudentId, studentName: s ? `${s.firstName} ${s.lastName}` : undefined });
+        return;
+      }
       toast.error(error?.data?.message || 'Failed to generate TAC');
     }
   };
@@ -1495,7 +1506,7 @@ export default function ApplicationsPage() {
                 <Button
                   variant="primary"
                   className="flex-1"
-                  onClick={handleGenerateTac}
+                  onClick={() => handleGenerateTac()}
                   isLoading={isGeneratingTac}
                   disabled={!selectedStudentId}
                 >
@@ -1901,6 +1912,12 @@ export default function ApplicationsPage() {
           shareMessageLabel="Message to share"
           emailSubject="School admission link"
           copySuccessMessage="Admission link copied to clipboard"
+        />
+        <FinanceGateModal
+          gate={financeGate}
+          onClose={() => setFinanceGate(null)}
+          onContinue={(reason) => handleGenerateTac(reason)}
+          isLoading={isGeneratingTac}
         />
       </div>
     </ProtectedRoute>

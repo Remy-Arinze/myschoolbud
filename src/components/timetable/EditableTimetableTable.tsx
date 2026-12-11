@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect, useRef, useLayoutEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/Button';
 import { TimeInput, parseTimeInput } from '@/components/ui/TimeInput';
-import { X, Save, Loader2, Plus, ChevronDown, Trash2 } from 'lucide-react';
+import { X, Save, Loader2, Plus, ChevronDown, Trash2, Undo2 } from 'lucide-react';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 import { AnimatedList } from '@/components/ui/AnimatedList';
 import { LoisOrb } from '@/components/ai/LoisOrb';
@@ -19,7 +19,30 @@ import { type LevelStream } from '@/lib/utils/subject-level-stream';
 import { useToolAccess } from '@/hooks/useToolAccess';
 import { ProChip } from '@/components/timetable/ProChip';
 import { LoisAutoFillUpgradeModal, curateErrorMessage } from '@/components/timetable/LoisAutoFillUpgradeModal';
+import { useEscapeToClose } from '@/components/ui/Modal';
 import { toast } from 'react-hot-toast';
+import {
+  type ActionType,
+  type EditablePeriod,
+  type OpResult,
+  type PeriodType,
+  type SlotRow,
+  addLessonAtEnd,
+  addMinutes,
+  toMinutes,
+  buildRows,
+  collectErrors,
+  defaultDuration,
+  durationOf,
+  formatRange,
+  hydratePeriods,
+  insertRow,
+  moveRowEnd,
+  moveRowStart,
+  removeRow as removeRowOp,
+  suggestInsertTimes,
+  typeLabel,
+} from '@/lib/timetable/weekOps';
 
 const FALLBACK_DAYS: DayOfWeek[] = [...DEFAULT_WORKING_DAYS];
 const DAY_LABELS: Record<DayOfWeek, string> = {
@@ -31,28 +54,6 @@ const DAY_LABELS: Record<DayOfWeek, string> = {
   SATURDAY: 'Sat',
   SUNDAY: 'Sun',
 };
-
-type ActionType = 'BREAK' | 'LUNCH' | 'ASSEMBLY';
-type PeriodType = 'LESSON' | ActionType;
-
-interface EditablePeriod {
-  id?: string;
-  slotId: string;
-  dayOfWeek: DayOfWeek;
-  startTime: string;
-  endTime: string;
-  subjectId?: string;
-  courseId?: string;
-  teacherId?: string;
-  type: PeriodType;
-}
-
-interface SlotRow {
-  slotId: string;
-  startTime: string;
-  endTime: string;
-  type: PeriodType;
-}
 
 interface EditableTimetableTableProps {
   timetable: TimetablePeriod[];
@@ -73,221 +74,20 @@ interface EditableTimetableTableProps {
   schoolId?: string;
   classId?: string;
   termId?: string;
-  onSave: (periods: Omit<EditablePeriod, 'slotId'>[]) => Promise<void>;
+  /** Subject id → who teaches it in this class (Subjects, Who teaches). Picking the subject fills them in. */
+  assignedTeacherBySubject?: Map<string, string>;
+  /** The school's day; a class running outside it gets a gentle warning (not an error). */
+  schoolDay?: { start: string; end: string };
+  /** True when the school day has no such period on that day (e.g. after a shorter Friday ends). */
+  isClosed?: (startTime: string, endTime: string, day: DayOfWeek) => boolean;
+  onSave: (periods: Omit<EditablePeriod, 'slotId'>[], opts: { notify: boolean }) => Promise<void>;
+  /** The term is running, so saving can tell the class's teachers and students. */
+  canNotify?: boolean;
   onClose: () => void;
   isLoading?: boolean;
 }
 
-let slotSeq = 0;
-function nextSlotId() {
-  slotSeq += 1;
-  return `slot-${slotSeq}`;
-}
-
-function toMinutes(t: string) {
-  const [h, m] = t.split(':').map(Number);
-  return h * 60 + m;
-}
-
-function fromMinutes(total: number) {
-  const clamped = Math.max(0, Math.min(23 * 60 + 59, total));
-  const h = Math.floor(clamped / 60);
-  const m = clamped % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-}
-
-function addMinutes(time: string, delta: number): string | null {
-  const next = toMinutes(time) + delta;
-  if (next < 0 || next > 23 * 60 + 59) return null;
-  return fromMinutes(next);
-}
-
-function durationOf(start: string, end: string) {
-  return toMinutes(end) - toMinutes(start);
-}
-
-function formatRange(start: string, end: string) {
-  return `${start}–${end}`;
-}
-
-function slotKind(type?: string): PeriodType {
-  return type === 'BREAK' || type === 'LUNCH' || type === 'ASSEMBLY' ? type : 'LESSON';
-}
-
-function defaultDuration(type: PeriodType, schoolType: EditableTimetableTableProps['schoolType']) {
-  if (schoolType === 'PRIMARY') {
-    if (type === 'ASSEMBLY') return 15;
-    if (type === 'BREAK') return 40;
-    if (type === 'LUNCH') return 30;
-    return 40;
-  }
-  if (schoolType === 'TERTIARY') {
-    if (type === 'ASSEMBLY') return 15;
-    if (type === 'BREAK') return 30;
-    if (type === 'LUNCH') return 60;
-    return 60;
-  }
-  if (type === 'ASSEMBLY') return 15;
-  if (type === 'BREAK') return 30;
-  if (type === 'LUNCH') return 45;
-  return 45;
-}
-
-function typeLabel(type: PeriodType) {
-  if (type === 'BREAK') return 'Break';
-  if (type === 'LUNCH') return 'Lunch';
-  if (type === 'ASSEMBLY') return 'Assembly';
-  return 'Lesson';
-}
-
 const DURATION_PRESETS = [10, 15, 20, 30, 40, 45, 60] as const;
-
-function suggestInsertTimes(
-  type: ActionType,
-  afterSlotId: string | null,
-  rows: SlotRow[],
-  schoolType: EditableTimetableTableProps['schoolType'],
-): { start: string; end: string } {
-  const duration = defaultDuration(type, schoolType);
-  const fallbackStart = schoolType === 'PRIMARY' ? '07:30' : '08:00';
-
-  if (afterSlotId === null) {
-    const first = rows[0];
-    if (!first) {
-      return { start: fallbackStart, end: addMinutes(fallbackStart, duration) ?? '08:00' };
-    }
-    const start = addMinutes(first.startTime, -duration);
-    if (start) return { start, end: first.startTime };
-    return { start: fallbackStart, end: addMinutes(fallbackStart, duration) ?? first.startTime };
-  }
-
-  const index = rows.findIndex((row) => row.slotId === afterSlotId);
-  const current = index >= 0 ? rows[index] : rows[rows.length - 1];
-  if (!current) {
-    return { start: fallbackStart, end: addMinutes(fallbackStart, duration) ?? '08:00' };
-  }
-  const end = addMinutes(current.endTime, duration);
-  if (end) return { start: current.endTime, end };
-  return { start: current.endTime, end: '23:59' };
-}
-
-type HydratePeriod = {
-  id?: string;
-  dayOfWeek: DayOfWeek;
-  startTime: string;
-  endTime: string;
-  type?: string;
-  subjectId?: string;
-  courseId?: string;
-  teacherId?: string;
-};
-
-function hydratePeriods(timetable: HydratePeriod[]): EditablePeriod[] {
-  const groups = new Map<string, HydratePeriod[]>();
-  for (const period of timetable) {
-    const kind = slotKind(period.type);
-    const key = `${period.startTime}|${period.endTime}|${kind}`;
-    const list = groups.get(key) ?? [];
-    list.push(period);
-    groups.set(key, list);
-  }
-
-  const result: EditablePeriod[] = [];
-  for (const [, group] of groups) {
-    const slotId = nextSlotId();
-    for (const period of group) {
-      result.push({
-        id: period.id,
-        slotId,
-        dayOfWeek: period.dayOfWeek,
-        startTime: period.startTime,
-        endTime: period.endTime,
-        subjectId: period.subjectId || undefined,
-        courseId: period.courseId || undefined,
-        teacherId: period.teacherId || undefined,
-        type: slotKind(period.type),
-      });
-    }
-  }
-  return result;
-}
-
-function buildRows(periods: EditablePeriod[]): SlotRow[] {
-  const seen = new Map<string, SlotRow>();
-  for (const period of periods) {
-    if (!seen.has(period.slotId)) {
-      seen.set(period.slotId, {
-        slotId: period.slotId,
-        startTime: period.startTime,
-        endTime: period.endTime,
-        type: period.type,
-      });
-    }
-  }
-  return Array.from(seen.values()).sort((a, b) => {
-    const start = a.startTime.localeCompare(b.startTime);
-    if (start !== 0) return start;
-    return a.endTime.localeCompare(b.endTime);
-  });
-}
-
-function shiftSlots(periods: EditablePeriod[], slotIds: Set<string>, delta: number): EditablePeriod[] | null {
-  if (delta === 0 || slotIds.size === 0) return periods;
-  const next: EditablePeriod[] = [];
-  for (const period of periods) {
-    if (!slotIds.has(period.slotId)) {
-      next.push(period);
-      continue;
-    }
-    const start = addMinutes(period.startTime, delta);
-    const end = addMinutes(period.endTime, delta);
-    if (!start || !end) return null;
-    next.push({ ...period, startTime: start, endTime: end });
-  }
-  return next;
-}
-
-function collectErrors(rows: SlotRow[]) {
-  const errors: string[] = [];
-  const seen = new Set<string>();
-  const push = (msg: string) => {
-    if (seen.has(msg)) return;
-    seen.add(msg);
-    errors.push(msg);
-  };
-
-  for (const row of rows) {
-    const label = formatRange(row.startTime, row.endTime);
-    if (row.startTime >= row.endTime) {
-      push(`${label}: start must be before end`);
-      continue;
-    }
-    const mins = durationOf(row.startTime, row.endTime);
-    if (row.type === 'LESSON' && mins < 20) {
-      push(`${label}: lesson periods must be at least 20 minutes`);
-    } else if (row.type !== 'LESSON' && mins < 5) {
-      push(`${label}: ${typeLabel(row.type).toLowerCase()} must be at least 5 minutes`);
-    }
-  }
-
-  const valid = rows.filter((row) => row.startTime < row.endTime);
-  for (let i = 0; i < valid.length; i++) {
-    for (let j = i + 1; j < valid.length; j++) {
-      const a = valid[i];
-      const b = valid[j];
-      const same = a.startTime === b.startTime && a.endTime === b.endTime;
-      const overlaps =
-        toMinutes(a.endTime) > toMinutes(b.startTime) && toMinutes(b.endTime) > toMinutes(a.startTime);
-      if (same) {
-        push(`Duplicate slot at ${formatRange(a.startTime, a.endTime)}`);
-      } else if (overlaps) {
-        push(`${formatRange(a.startTime, a.endTime)} overlaps ${formatRange(b.startTime, b.endTime)}`);
-      }
-    }
-  }
-
-  return errors;
-}
 
 export function EditableTimetableTable({
   timetable,
@@ -301,6 +101,10 @@ export function EditableTimetableTable({
   schoolId,
   classId,
   termId,
+  assignedTeacherBySubject,
+  schoolDay,
+  isClosed,
+  canNotify = false,
   onSave,
   onClose,
   isLoading = false,
@@ -311,12 +115,38 @@ export function EditableTimetableTable({
     classLevelName,
   });
 
-  const [editablePeriods, setEditablePeriods] = useState<EditablePeriod[]>(() => hydratePeriods(timetable));
+  const [editablePeriods, setPeriodsState] = useState<EditablePeriod[]>(() => hydratePeriods(timetable));
+  // Every change can be taken back, one step at a time (up to 50)
+  const [history, setHistory] = useState<EditablePeriod[][]>([]);
+  const setEditablePeriods = (next: EditablePeriod[]) => {
+    if (next === editablePeriods) return;
+    setHistory((h) => [...h.slice(-49), editablePeriods]);
+    setPeriodsState(next);
+  };
+  const undo = () => {
+    if (history.length === 0) return;
+    setPeriodsState(history[history.length - 1]);
+    setHistory((h) => h.slice(0, -1));
+    setActionNotice(null);
+  };
+  const applyOp = (result: OpResult) => {
+    if (result.error !== undefined) {
+      setActionNotice(result.error);
+      return;
+    }
+    setActionNotice(null);
+    setEditablePeriods(result.periods);
+  };
   const initialPeriodsRef = useRef(hydratePeriods(timetable));
 
   const [showAutoGenerateModal, setShowAutoGenerateModal] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  // Why the last save was refused (e.g. a teacher would be in two classes at once)
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [notify, setNotify] = useState(true);
+  // Any edit after a refused save clears the old reason
+  useEffect(() => setSaveError(null), [editablePeriods]);
   const [showProModal, setShowProModal] = useState(false);
   const [isAutoGenerating, setIsAutoGenerating] = useState(false);
   const { hasLoisAccess } = useToolAccess();
@@ -348,7 +178,30 @@ export function EditableTimetableTable({
   };
 
   const rows = useMemo(() => buildRows(editablePeriods), [editablePeriods]);
-  const validationErrors = useMemo(() => collectErrors(rows), [rows]);
+  const validationErrors = useMemo(() => collectErrors(rows, editablePeriods), [rows, editablePeriods]);
+  // Allowed, but worth knowing: this class starts before or ends after the rest of the school
+  const outsideSchoolDay = useMemo(() => {
+    if (!schoolDay || rows.length === 0) return null;
+    const start = rows[0].startTime;
+    const end = rows.reduce((m, r) => (r.endTime > m ? r.endTime : m), rows[0].endTime);
+    const parts: string[] = [];
+    if (start < schoolDay.start) parts.push(`starts at ${start}, before the school day (${schoolDay.start})`);
+    if (end > schoolDay.end) parts.push(`ends at ${end}, after the school day (${schoolDay.end})`);
+    return parts.length ? `This class ${parts.join(' and ')}. That's fine if it's meant to; otherwise shorten a period or remove one.` : null;
+  }, [rows, schoolDay]);
+
+  // Ctrl/Cmd+Z undoes, unless someone is typing in a field (the field's own undo wins there)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
+      e.preventDefault();
+      undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const isDirty = useMemo(() => {
     const initial = initialPeriodsRef.current;
@@ -370,16 +223,16 @@ export function EditableTimetableTable({
     editablePeriods.find((p) => p.slotId === slotId && p.dayOfWeek === day);
 
   const updatePeriodInSlot = (day: DayOfWeek, slotId: string, updates: Partial<EditablePeriod>) => {
-    setEditablePeriods((prev) =>
-      prev.map((period) =>
+    setEditablePeriods(
+      editablePeriods.map((period) =>
         period.slotId === slotId && period.dayOfWeek === day ? { ...period, ...updates } : period
       )
     );
   };
 
   const addPeriodToSlot = (day: DayOfWeek, row: SlotRow, updates: Partial<EditablePeriod>) => {
-    setEditablePeriods((prev) => [
-      ...prev,
+    setEditablePeriods([
+      ...editablePeriods,
       {
         slotId: row.slotId,
         dayOfWeek: day,
@@ -392,166 +245,38 @@ export function EditableTimetableTable({
   };
 
   const changeSlotType = (slotId: string, type: ActionType) => {
-    setEditablePeriods((prev) =>
-      prev.map((period) =>
+    setEditablePeriods(
+      editablePeriods.map((period) =>
         period.slotId === slotId
-          ? { ...period, type, subjectId: undefined, courseId: undefined }
+          ? { ...period, type, subjectId: undefined, courseId: undefined, teacherId: undefined }
           : period
       )
     );
   };
 
-  const updateRowStart = (row: SlotRow, newStart: string) => {
-    if (!newStart || newStart === row.startTime) return;
-    setEditablePeriods((prev) => {
-      const currentRows = buildRows(prev);
-      const index = currentRows.findIndex((r) => r.slotId === row.slotId);
-      if (index === -1) return prev;
-
-      let next = prev.map((period) =>
-        period.slotId === row.slotId ? { ...period, startTime: newStart } : period
-      );
-
-      if (newStart < row.endTime && index > 0) {
-        const previous = currentRows[index - 1];
-        if (toMinutes(previous.startTime) < toMinutes(newStart)) {
-          next = next.map((period) =>
-            period.slotId === previous.slotId ? { ...period, endTime: newStart } : period
-          );
-        }
-      }
-
-      return next;
-    });
-  };
-
-  const updateRowEnd = (row: SlotRow, newEnd: string) => {
-    if (!newEnd || newEnd === row.endTime) return;
-
-    const index = rows.findIndex((r) => r.slotId === row.slotId);
-    if (index === -1) return;
-
-    const delta = toMinutes(newEnd) - toMinutes(row.endTime);
-    let next = editablePeriods.map((period) =>
-      period.slotId === row.slotId ? { ...period, endTime: newEnd } : period
-    );
-
-    if (row.startTime < newEnd && delta !== 0) {
-      const laterIds = new Set(rows.slice(index + 1).map((r) => r.slotId));
-      const shifted = shiftSlots(next, laterIds, delta);
-      if (!shifted) {
-        setActionNotice('Later periods would run past 23:59. Shorten an earlier slot first.');
-        return;
-      }
-      next = shifted;
-    }
-
-    setEditablePeriods(next);
-  };
-
-  const insertAction = (
-    type: ActionType,
-    afterSlotId: string | null,
-    startTime: string,
-    endTime: string,
-  ) => {
-    if (!startTime || !endTime || startTime >= endTime) {
-      setActionNotice('Start time must be before end time.');
-      return;
-    }
-    const duration = durationOf(startTime, endTime);
-    if (duration < 5) {
-      setActionNotice('That period must be at least 5 minutes.');
-      return;
-    }
-
-    const currentRows = rows;
-    if (currentRows.some((r) => r.startTime === startTime && r.endTime === endTime && r.type === type)) {
-      setActionNotice(`${typeLabel(type)} at ${formatRange(startTime, endTime)} is already on the timetable.`);
-      return;
-    }
-
-    let laterIds = new Set<string>();
-    let shiftBy = 0;
-
-    if (afterSlotId === null) {
-      const first = currentRows[0];
-      if (first && toMinutes(first.startTime) < toMinutes(endTime)) {
-        laterIds = new Set(currentRows.map((r) => r.slotId));
-        shiftBy = toMinutes(endTime) - toMinutes(first.startTime);
-      }
-    } else {
-      const index = currentRows.findIndex((r) => r.slotId === afterSlotId);
-      const later = currentRows.slice(Math.max(index, 0) + 1);
-      const nextRow = later[0];
-      if (nextRow && toMinutes(nextRow.startTime) < toMinutes(endTime)) {
-        laterIds = new Set(later.map((r) => r.slotId));
-        shiftBy = toMinutes(endTime) - toMinutes(nextRow.startTime);
-      }
-    }
-
-    let next = editablePeriods;
-    if (laterIds.size > 0 && shiftBy !== 0) {
-      const shifted = shiftSlots(next, laterIds, shiftBy);
-      if (!shifted) {
-        setActionNotice('Later periods would run past 23:59. Shorten an earlier slot or use a shorter duration.');
-        return;
-      }
-      next = shifted;
-    }
-
-    const slotId = nextSlotId();
-    const newPeriods: EditablePeriod[] = DAYS.map((day) => ({
-      slotId,
-      dayOfWeek: day,
-      startTime,
-      endTime,
-      type,
-    }));
-
-    setEditablePeriods([...next, ...newPeriods]);
-  };
-
+  // Time changes move everything after them; the rules live in weekOps
+  const updateRowStart = (row: SlotRow, newStart: string) => applyOp(moveRowStart(editablePeriods, row.slotId, newStart));
+  const updateRowEnd = (row: SlotRow, newEnd: string) => applyOp(moveRowEnd(editablePeriods, row.slotId, newEnd));
+  const insertAction = (type: ActionType, afterSlotId: string | null, startTime: string, endTime: string) =>
+    applyOp(insertRow(editablePeriods, type, afterSlotId, startTime, endTime, DAYS));
   const removeRow = (row: SlotRow) => {
-    setEditablePeriods((prev) => {
-      const currentRows = buildRows(prev);
-      const index = currentRows.findIndex((r) => r.slotId === row.slotId);
-      const laterIds = new Set(currentRows.slice(index + 1).map((r) => r.slotId));
-      const remaining = prev.filter((period) => period.slotId !== row.slotId);
-      const mins = durationOf(row.startTime, row.endTime);
-      if (mins > 0 && laterIds.size > 0) {
-        return shiftSlots(remaining, laterIds, -mins) ?? remaining;
-      }
-      return remaining;
-    });
+    const hadLessons = editablePeriods.some((p) => p.slotId === row.slotId && (p.subjectId || p.courseId));
+    applyOp(removeRowOp(editablePeriods, row.slotId));
+    if (hadLessons) setActionNotice(`Removed the ${row.startTime} row and its lessons. Press Undo to bring it back.`);
   };
-
-  const addLessonRow = () => {
-    const duration = defaultDuration('LESSON', schoolType);
-    const last = rows[rows.length - 1];
-    const start = last?.endTime ?? (schoolType === 'PRIMARY' ? '07:45' : '08:00');
-    const end = addMinutes(start, duration);
-    if (!end) {
-      setActionNotice('A new period would run past 23:59. Shorten an earlier slot first.');
-      return;
-    }
-
-    const slotId = nextSlotId();
-    const newPeriods: EditablePeriod[] = DAYS.map((day) => ({
-      slotId,
-      dayOfWeek: day,
-      startTime: start,
-      endTime: end,
-      type: 'LESSON',
-    }));
-    setEditablePeriods((prev) => [...prev, ...newPeriods]);
-  };
+  const addLessonRow = () => applyOp(addLessonAtEnd(editablePeriods, schoolType, DAYS));
 
   const handleSave = async () => {
     if (validationErrors.length > 0) return;
-    await onSave(
-      editablePeriods.map(({ slotId: _slotId, ...period }) => period)
-    );
+    setSaveError(null);
+    try {
+      await onSave(
+        editablePeriods.map(({ slotId: _slotId, ...period }) => period),
+        { notify: canNotify && notify },
+      );
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Could not save. Try again.');
+    }
   };
 
   const handleClose = () => {
@@ -561,40 +286,34 @@ export function EditableTimetableTable({
       onClose();
     }
   };
+  // Escape asks before throwing away edits, like the close button; on the
+  // "Discard changes?" prompt it means Keep editing.
+  useEscapeToClose(true, () => (showDiscardConfirm ? setShowDiscardConfirm(false) : handleClose()));
 
   const isTertiary = schoolType === 'TERTIARY';
   const options = isTertiary ? courses : subjects;
+  // This class's subjects first; the rest (other stream) under "Other subjects"
+  const offeredIds = new Set((autoFillSubjects ?? options).map((o) => o.id));
+  const classOptions = options.filter((o) => isTertiary || offeredIds.has(o.id));
+  const otherOptions = isTertiary ? [] : options.filter((o) => !offeredIds.has(o.id));
 
   return (
     <BodyPortal>
     <div className="fixed inset-0 bg-black/50 z-[10050] flex items-center justify-center p-4">
-      <div className="bg-[var(--light-card)] dark:bg-[var(--dark-card)] rounded-lg shadow-xl w-full max-w-[95vw] max-h-[90vh] flex flex-col dark:[color-scheme:dark]">
-        <div className="flex items-center justify-between p-6 border-b border-light-border dark:border-dark-border">
+      <div className="bg-[var(--light-card)] dark:bg-[var(--dark-card)] rounded-2xl w-full max-w-[95vw] max-h-[90vh] flex flex-col dark:[color-scheme:dark]">
+        <div className="flex items-start justify-between gap-4 px-6 py-5 border-b border-light-border dark:border-dark-border">
           <div className="min-w-0">
-            <div className="flex items-center gap-4">
-              <h2 className="font-semibold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-section-title)' }}>
-                Edit Timetable
-              </h2>
-              {canGenerate && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => (hasLoisAccess ? setShowAutoGenerateModal(true) : setShowProModal(true))}
-                  disabled={isLoading || isAutoGenerating}
-                >
-                  <LoisOrb size="xs" className="mr-2" />
-                  Auto-Fill
-                  <ProChip className="ml-2" />
-                </Button>
-              )}
-            </div>
-            <p className="mt-2 text-light-text-secondary dark:text-dark-text-secondary max-w-3xl" style={{ fontSize: 'var(--text-small)' }}>
-              Insert assembly, break, or lunch after a period — suggested times are filled in, and you can change the length. Later slots shift so the day stays contiguous.
+            <h2 className="font-semibold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-section-title)' }}>
+              Edit the whole week
+            </h2>
+            <p className="mt-1 text-light-text-muted max-w-3xl" style={{ fontSize: 'var(--text-small)' }}>
+              Change subjects, lesson times and breaks in one table. Change a time, or add a break, lunch or assembly, and everything after it moves along, so you never retime the rest of the day by hand. Nothing is saved until you press Save.
             </p>
           </div>
           <button
             onClick={handleClose}
-            className="text-light-text-muted dark:text-dark-text-muted hover:text-light-text-primary dark:hover:text-dark-text-primary"
+            aria-label="Close"
+            className="rounded-lg p-1 text-light-text-muted dark:text-dark-text-muted hover:bg-black/[0.04] hover:text-light-text-primary dark:hover:text-dark-text-primary"
           >
             <X className="h-5 w-5" />
           </button>
@@ -603,34 +322,45 @@ export function EditableTimetableTable({
         <div className="flex-1 overflow-auto p-6">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <InsertButton
-              label="Insert at start of day"
+              label="Add before the first lesson"
               schoolType={schoolType}
               getSuggestedTimes={(type) => suggestInsertTimes(type, null, rows, schoolType)}
               nextStart={rows[0]?.startTime}
               onInsert={(type, start, end) => insertAction(type, null, start, end)}
             />
             {actionNotice && (
-              <p className="text-xs text-amber-700 dark:text-amber-300">{actionNotice}</p>
+              <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{actionNotice}</p>
             )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto"
+              onClick={undo}
+              disabled={history.length === 0}
+              title="Undo (Ctrl+Z)"
+            >
+              <Undo2 className="mr-1.5 h-4 w-4" />
+              Undo
+            </Button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  <th className="sticky left-0 z-20 bg-[var(--light-card)] dark:bg-[var(--dark-card)] border border-light-border dark:border-dark-border px-3 py-3 text-left font-semibold text-light-text-primary dark:text-dark-text-primary min-w-[140px] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ fontSize: 'var(--text-small)' }}>
+                  <th className="sticky left-0 z-20 bg-[var(--light-card)] dark:bg-[var(--dark-card)] border-b border-light-border dark:border-dark-border px-3 py-2 text-left font-medium text-light-text-muted min-w-[200px]" style={{ fontSize: 'var(--text-tiny)' }}>
                     Time
                   </th>
                   {DAYS.map((day) => (
                     <th
                       key={day}
-                      className="border border-light-border dark:border-dark-border px-4 py-3 text-center font-semibold text-light-text-primary dark:text-dark-text-primary min-w-[120px]"
+                      className="border-b border-light-border dark:border-dark-border px-2 py-2 text-left font-semibold text-light-text-secondary dark:text-dark-text-secondary min-w-[140px]"
                       style={{ fontSize: 'var(--text-small)' }}
                     >
                       {DAY_LABELS[day]}
                     </th>
                   ))}
-                  <th className="sticky right-0 z-20 bg-[var(--light-card)] dark:bg-[var(--dark-card)] border border-light-border dark:border-dark-border px-4 py-3 text-center font-semibold text-light-text-primary dark:text-dark-text-primary min-w-[120px] shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ fontSize: 'var(--text-small)' }}>
-                    Action
+                  <th className="sticky right-0 z-20 bg-[var(--light-card)] dark:bg-[var(--dark-card)] border-b border-light-border dark:border-dark-border px-2 py-2 min-w-[120px]">
+                    <span className="sr-only">Row actions</span>
                   </th>
                 </tr>
               </thead>
@@ -643,40 +373,42 @@ export function EditableTimetableTable({
 
                   return (
                     <tr key={row.slotId}>
-                      <td className="sticky left-0 z-10 bg-[var(--light-card)] dark:bg-[var(--dark-card)] border border-light-border dark:border-dark-border px-3 py-3 min-w-[140px] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">
-                        <div className="flex flex-col gap-1.5">
+                      <td className="sticky left-0 z-10 bg-[var(--light-card)] dark:bg-[var(--dark-card)] border-b border-light-border dark:border-dark-border px-3 py-2 min-w-[200px]">
+                        <div className="flex items-center gap-1.5">
                           <TimeInput
                             label="Start time"
                             value={row.startTime}
                             commitOnBlur
+                            className="w-[76px]"
                             onChange={(newStartTime) => updateRowStart(row, newStartTime)}
                           />
-                          <div className="text-center text-xs text-light-text-muted dark:text-dark-text-muted">to</div>
+                          <span className="text-light-text-muted" aria-hidden>–</span>
                           <TimeInput
                             label="End time"
                             value={row.endTime}
                             commitOnBlur
+                            className="w-[76px]"
                             onChange={(newEndTime) => updateRowEnd(row, newEndTime)}
                           />
-                          <div className="text-center text-[10px] text-light-text-muted dark:text-dark-text-muted">
-                            {mins > 0 ? `${mins} min` : 'Invalid'}
-                            {gap > 0 && ` · ${gap} min gap`}
-                            {gap < 0 && ' · overlaps next'}
-                          </div>
                         </div>
+                        <p className={`mt-1 text-[10px] ${mins <= 0 || gap < 0 ? 'text-red-600' : 'text-light-text-muted'}`}>
+                          {mins > 0 ? `${mins} min` : 'End is before start'}
+                          {gap > 0 && ` · ${gap} min gap after`}
+                          {gap < 0 && ' · runs into the next row'}
+                        </p>
                       </td>
                       {isActionRow ? (
                         <td
                           colSpan={DAYS.length}
-                          className="border border-[color-mix(in_srgb,var(--agora-blue)_28%,var(--light-border))] dark:border-[color-mix(in_srgb,var(--agora-blue)_35%,var(--dark-border))] px-4 py-3 text-center bg-[color-mix(in_srgb,var(--agora-blue)_16%,white)] dark:bg-[color-mix(in_srgb,var(--agora-blue)_22%,var(--dark-card))] text-[var(--agora-blue)]"
+                          className="border-b border-light-border dark:border-dark-border px-2 py-2 bg-black/[0.025] dark:bg-white/[0.04]"
                         >
                           <div className="flex items-center justify-center gap-3">
                             <select
                               value={row.type}
                               onChange={(e) => changeSlotType(row.slotId, e.target.value as ActionType)}
-                              className="px-2 py-1.5 rounded border border-[color-mix(in_srgb,var(--agora-blue)_35%,var(--light-border))] dark:border-[color-mix(in_srgb,var(--agora-blue)_40%,var(--dark-border))] bg-transparent font-medium text-[var(--agora-blue)]"
-                              style={{ fontSize: 'var(--text-body)' }}
-                              aria-label="Period type"
+                              className="px-2 py-1 rounded-lg border border-transparent hover:border-light-border bg-transparent font-medium uppercase tracking-wider text-light-text-secondary"
+                              style={{ fontSize: 'var(--text-tiny)' }}
+                              aria-label={`${typeLabel(row.type)} at ${row.startTime}: kind`}
                             >
                               <option value="ASSEMBLY">Assembly</option>
                               <option value="BREAK">Break</option>
@@ -690,9 +422,18 @@ export function EditableTimetableTable({
                           return (
                             <td
                               key={day}
-                              className="border border-light-border dark:border-dark-border px-3 py-2"
+                              className="border-b border-light-border dark:border-dark-border px-1 py-2"
                             >
+                              {!period && isClosed?.(row.startTime, row.endTime, day) ? (
+                                <div
+                                  className="flex h-9 items-center justify-center rounded-lg bg-black/[0.03] text-[12px] text-light-text-muted dark:bg-white/[0.04]"
+                                  title={`School has finished by then on ${DAY_LABELS[day]}`}
+                                >
+                                  Closed
+                                </div>
+                              ) : (
                               <select
+                                aria-label={`${DAY_LABELS[day]} ${row.startTime}: ${isTertiary ? 'course' : 'subject'}`}
                                 value={
                                   period
                                     ? isTertiary
@@ -704,10 +445,12 @@ export function EditableTimetableTable({
                                   const value = e.target.value;
                                   const assignment =
                                     value === 'FREE_PERIOD'
-                                      ? { subjectId: undefined, courseId: undefined }
+                                      ? { subjectId: undefined, courseId: undefined, teacherId: undefined }
                                       : {
                                           subjectId: isTertiary ? undefined : value,
                                           courseId: isTertiary ? value : undefined,
+                                          // A new subject never keeps the old subject's teacher
+                                          teacherId: isTertiary ? period?.teacherId : assignedTeacherBySubject?.get(value),
                                         };
                                   const apply = () => {
                                     if (period) {
@@ -723,21 +466,28 @@ export function EditableTimetableTable({
                                   const subject = subjects.find((s) => s.id === value);
                                   confirmIfNeeded(subject, apply);
                                 }}
-                                className="w-full px-2 py-1.5 rounded border border-[var(--light-border)] dark:border-[var(--dark-border)] bg-[var(--light-input)] dark:bg-[var(--dark-input)] text-light-text-primary dark:text-dark-text-primary"
+                                className="w-full px-2 py-1.5 rounded-lg border border-[var(--light-border)] dark:border-[var(--dark-border)] bg-[var(--light-input)] dark:bg-[var(--dark-input)] text-light-text-primary dark:text-dark-text-primary"
+                                style={{ fontSize: 'var(--text-small)' }}
                               >
-                                <option value="FREE_PERIOD">Free Period</option>
-                                {options.map((option) => (
-                                  <option key={option.id} value={option.id}>
-                                    {option.name} {option.code ? `(${option.code})` : ''}
-                                  </option>
+                                <option value="FREE_PERIOD">Free</option>
+                                {classOptions.map((option) => (
+                                  <option key={option.id} value={option.id}>{option.name}</option>
                                 ))}
+                                {otherOptions.length > 0 && (
+                                  <optgroup label="Other subjects">
+                                    {otherOptions.map((option) => (
+                                      <option key={option.id} value={option.id}>{option.name}</option>
+                                    ))}
+                                  </optgroup>
+                                )}
                               </select>
+                              )}
                             </td>
                           );
                         })
                       )}
-                      <td className="sticky right-0 z-10 bg-[var(--light-card)] dark:bg-[var(--dark-card)] border border-light-border dark:border-dark-border px-4 py-3 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.1)]">
-                        <div className="flex flex-col gap-2 items-center">
+                      <td className="sticky right-0 z-10 bg-[var(--light-card)] dark:bg-[var(--dark-card)] border-b border-light-border dark:border-dark-border px-2 py-2">
+                        <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
                             onClick={() => removeRow(row)}
@@ -767,11 +517,19 @@ export function EditableTimetableTable({
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add Period Row
+                Add a lesson row
               </button>
             </div>
           </div>
         </div>
+
+        {outsideSchoolDay && validationErrors.length === 0 && (
+          <div className="px-6 pb-2">
+            <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+              {outsideSchoolDay}
+            </p>
+          </div>
+        )}
 
         {validationErrors.length > 0 && (
           <div className="px-6 pb-2">
@@ -792,6 +550,22 @@ export function EditableTimetableTable({
         )}
 
         <div className="flex items-center justify-end gap-3 p-6 border-t border-light-border dark:border-dark-border">
+          {saveError && (
+            <p role="alert" className="mr-auto max-w-[70%] text-[13px] text-red-600 dark:text-red-400">
+              Not saved. {saveError}
+            </p>
+          )}
+          {canNotify && !saveError && isDirty && (
+            <label className="mr-auto flex cursor-pointer items-center gap-2 text-[13px] text-light-text-secondary dark:text-dark-text-secondary">
+              <input
+                type="checkbox"
+                checked={notify}
+                onChange={(e) => setNotify(e.target.checked)}
+                className="h-4 w-4 rounded border-light-border"
+              />
+              Tell this class&apos;s teachers and students what changed
+            </label>
+          )}
           <Button variant="ghost" onClick={handleClose} disabled={isLoading}>
             Cancel
           </Button>
@@ -804,7 +578,7 @@ export function EditableTimetableTable({
             ) : (
               <>
                 <Save className="h-4 w-4 mr-2" />
-                Save Changes
+                Save
               </>
             )}
           </Button>

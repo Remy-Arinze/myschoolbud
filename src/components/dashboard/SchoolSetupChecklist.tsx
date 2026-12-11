@@ -156,60 +156,62 @@ export function SchoolSetupChecklist() {
           </button>
         </div>
 
-        {/* Expanded steps */}
+        {/* Expanded steps — capped so Overview does not grow with the full list */}
         {!collapsed && (
-          <div className="border-t border-[var(--light-border)] dark:border-[var(--dark-border)] px-2 py-2 sm:px-3">
-            <ul className="space-y-0.5">
-              {steps.map((step) => (
-                <li key={step.id}>
-                  <Link
-                    href={step.href}
-                    onClick={expand}
-                    className={cn(
-                      'flex items-start gap-3 rounded-md px-2.5 py-2.5 transition-colors',
-                      step.done
-                        ? 'opacity-60 hover:opacity-80'
-                        : 'hover:bg-gray-50 dark:hover:bg-white/[0.03]'
-                    )}
-                  >
-                    <span
+          <div className="flex min-h-0 flex-col border-t border-[var(--light-border)] dark:border-[var(--dark-border)]">
+            <div className="max-h-60 overflow-y-auto overscroll-contain px-2 py-2 sm:px-3">
+              <ul className="space-y-0.5">
+                {steps.map((step) => (
+                  <li key={step.id}>
+                    <Link
+                      href={step.href}
+                      onClick={expand}
                       className={cn(
-                        'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
+                        'flex items-start gap-3 rounded-md px-2.5 py-2.5 transition-colors',
                         step.done
-                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : 'border-gray-300 dark:border-white/20 text-transparent'
+                          ? 'opacity-60 hover:opacity-80'
+                          : 'hover:bg-gray-50 dark:hover:bg-white/[0.03]'
                       )}
                     >
-                      {step.done && <Check className="h-3 w-3" strokeWidth={2.5} />}
-                    </span>
-                    <span className="min-w-0 flex-1">
                       <span
                         className={cn(
-                          'block font-medium',
+                          'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
                           step.done
-                            ? 'text-light-text-secondary dark:text-dark-text-secondary line-through decoration-light-text-muted/40'
-                            : 'text-light-text-primary dark:text-dark-text-primary'
+                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : 'border-gray-300 dark:border-white/20 text-transparent'
                         )}
-                        style={{ fontSize: 'var(--text-body)' }}
                       >
-                        {step.title}
+                        {step.done && <Check className="h-3 w-3" strokeWidth={2.5} />}
                       </span>
-                      <span
-                        className="block mt-0.5 text-light-text-muted dark:text-dark-text-muted leading-snug"
-                        style={{ fontSize: 'var(--text-small)' }}
-                      >
-                        {step.description}
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={cn(
+                            'block font-medium',
+                            step.done
+                              ? 'text-light-text-secondary dark:text-dark-text-secondary line-through decoration-light-text-muted/40'
+                              : 'text-light-text-primary dark:text-dark-text-primary'
+                          )}
+                          style={{ fontSize: 'var(--text-body)' }}
+                        >
+                          {step.title}
+                        </span>
+                        <span
+                          className="block mt-0.5 text-light-text-muted dark:text-dark-text-muted leading-snug"
+                          style={{ fontSize: 'var(--text-small)' }}
+                        >
+                          {step.description}
+                        </span>
                       </span>
-                    </span>
-                    {!step.done && (
-                      <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-light-text-muted" />
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+                      {!step.done && (
+                        <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-light-text-muted" />
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
             <p
-              className="px-2.5 pt-1 pb-2 text-light-text-muted dark:text-dark-text-muted"
+              className="shrink-0 px-4 pb-3 pt-1 text-light-text-muted dark:text-dark-text-muted"
               style={{ fontSize: 'var(--text-small)' }}
             >
               Work these in any order — we’ll check them off from your real data.

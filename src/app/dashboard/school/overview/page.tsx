@@ -4,11 +4,11 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
-import { OverviewStatTile, ProgressRing, Reveal, RevealStagger } from '@/components/dashboard/OverviewBlocks';
+import { OverviewStatTile, Reveal, RevealStagger, SegmentedRing } from '@/components/dashboard/OverviewBlocks';
 import { AnalyticsChart } from '@/components/dashboard/AnalyticsChart';
-import { SchoolSetupChecklist } from '@/components/dashboard/SchoolSetupChecklist';
 import { LoisInboxCard } from '@/components/ai/LoisInboxCard';
 import { LoisFocus } from '@/components/ai/LoisFocus';
+import { TeachingLoadCard } from '@/components/subjects/TeachingLoadCard';
 import { useSchoolSetupProgress } from '@/hooks/useSchoolSetupProgress';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
@@ -16,9 +16,11 @@ import { FadeInUp } from '@/components/ui/FadeInUp';
 import { GraduationCap, Users, BookOpen, UserPlus, Loader2, AlertCircle, Calendar, XCircle, Upload, Settings, ArrowRight } from 'lucide-react';
 import { ImageCropModal } from '@/components/ui/ImageCropModal';
 import { useRouter } from 'next/navigation';
-import { useGetSchoolAdminDashboardQuery, useGetSchoolAdminDashboardChartsQuery, useGetActiveSessionQuery, useGetMySchoolQuery, useEndTermMutation, useUploadSchoolLogoMutation } from '@/lib/store/api/schoolAdminApi';
+import { useGetSchoolAdminDashboardQuery, useGetSchoolAdminDashboardChartsQuery, useGetActiveSessionQuery, useGetMySchoolQuery, useGetYearOverviewQuery, useUploadSchoolLogoMutation } from '@/lib/store/api/schoolAdminApi';
 import type { SchoolAdmin } from '@/lib/store/api/schoolsApi';
-import { EndTermModal, EditTermDatesModal } from '@/components/modals';
+import { EditTermDatesModal } from '@/components/modals';
+import { EndTermSheet, StartTermSheet, UndoEnding } from '@/components/school-year/sheets';
+import { sectionMoment, nextSessionName, suggestNextStart, type Section } from '@/components/school-year/kit';
 import type { Term } from '@/lib/store/api/schoolAdminApi';
 import { PermissionGate } from '@/components/permissions/PermissionGate';
 import { PermissionResource, PermissionType, useCurrentAdminPermissions } from '@/hooks/usePermissions';
@@ -37,7 +39,9 @@ const formatNumber = (num: number): string => {
 };
 
 // Helper function to format change percentage
-const formatChange = (change: number, isPercentage: boolean = true): string => {
+// Nothing to compare against (new school, quiet week) -> no badge rather than "+0%".
+const formatChange = (change: number, isPercentage: boolean = true): string | undefined => {
+  if (!change) return undefined;
   const sign = change >= 0 ? '+' : '';
   if (isPercentage) {
     return `${sign}${change}%`;
@@ -121,21 +125,25 @@ export default function AdminOverviewPage() {
   const typeReady = !!currentType || (!isLoadingSchool && availableTypes.length === 0);
   const skipSchoolDash = !permissionsReady || !canSeeSchoolOverview;
 
-  const { data, isLoading, error, refetch } = useGetSchoolAdminDashboardQuery(
+  const { data, isLoading, isFetching, error, refetch } = useGetSchoolAdminDashboardQuery(
     currentType || undefined,
-    { skip: !typeReady || skipSchoolDash }
+    // Fresh when the overview opens if older than 30s (e.g. after adding students elsewhere).
+    { skip: !typeReady || skipSchoolDash, refetchOnMountOrArgChange: 30 }
   );
   const {
     data: chartsResponse,
     isLoading: isLoadingCharts,
+    isFetching: isFetchingCharts,
     isError: chartsError,
     refetch: refetchCharts,
   } = useGetSchoolAdminDashboardChartsQuery(
     currentType || undefined,
-    { skip: !typeReady || skipSchoolDash }
+    // Fresh when the overview opens if older than 30s (e.g. after adding students elsewhere).
+    { skip: !typeReady || skipSchoolDash, refetchOnMountOrArgChange: 30 }
   );
   const terminology = getTerminology(currentType);
-  const isSummaryLoading = isLoadingSchool || !typeReady || isLoading;
+  const isSummaryLoading = isLoadingSchool || !typeReady || (isLoading && !data);
+  const isTypeRefreshing = !isSummaryLoading && (isFetching || isFetchingCharts);
 
   // Get user's name for welcome message
   // If school_owner, show school name; if other principal, use principal's name; otherwise user's first name
@@ -173,16 +181,20 @@ export default function AdminOverviewPage() {
   const [showCropModal, setShowCropModal] = useState(false);
   const [imageToCrop, setImageToCrop] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { data: activeSessionResponse, refetch: refetchActiveSession, isLoading: isLoadingSession } = useGetActiveSessionQuery(
+  const { data: activeSessionResponse, isLoading: isLoadingSession } = useGetActiveSessionQuery(
     { schoolId: schoolId!, schoolType: currentType || undefined },
     { skip: !schoolId || !typeReady || skipSchoolDash }
   );
   const activeSession = activeSessionResponse?.data;
 
-  const [endTerm, { isLoading: isEndingTerm }] = useEndTermMutation();
-  const [showEndTermModal, setShowEndTermModal] = useState(false);
+  // The header button reads the same year data as the Calendar's year card, and opens the same sheets here.
+  const { data: yearResponse, isLoading: isLoadingYear } = useGetYearOverviewQuery({ schoolId: schoolId! }, { skip: !schoolId || skipSchoolDash });
+  const yearSections = yearResponse?.data?.sections ?? [];
+  const yearSection = yearSections.find((s) => s.schoolType === currentType) ?? yearSections[0];
+  const yearMoment = yearSection ? sectionMoment(yearSection.current) : null;
+  const [yearSheet, setYearSheet] = useState<{ kind: 'start' | 'end'; term: Term } | null>(null);
   const [editingTerm, setEditingTerm] = useState<Term | null>(null);
-  const { steps: setupSteps, isLoading: isLoadingSetup, completedCount, totalCount, isComplete: setupComplete, nextStep: nextSetupStep } = useSchoolSetupProgress();
+  const { steps: setupSteps, isLoading: isLoadingSetup, completedCount, totalCount, isComplete: setupComplete, nextStep: nextSetupStep, progress: setupProgress, error: setupError } = useSchoolSetupProgress();
   const setupIncomplete = !setupComplete && totalCount > 0;
   const activeTermWeek = activeSession?.term?.currentWeek ?? 0;
   const activeTermWeeks = activeSession?.term?.totalWeeks ?? 0;
@@ -191,6 +203,12 @@ export default function AdminOverviewPage() {
     : activeTermWeeks > 0
       ? (activeTermWeek / activeTermWeeks) * 100
       : 100;
+  // One segment per setup step while setting up; one per week of the term after that.
+  const ringSegments = setupIncomplete
+    ? setupSteps.map((st) => ({ done: st.done, current: st.id === nextSetupStep?.id, title: st.title }))
+    : activeTermWeeks > 0
+      ? Array.from({ length: activeTermWeeks }, (_, i) => ({ done: i < activeTermWeek, current: i === activeTermWeek, title: `Week ${i + 1}` }))
+      : [{ done: true }];
   const ringLabel = setupIncomplete
     ? `${completedCount} of ${totalCount} done`
     : activeTermWeeks > 0
@@ -254,49 +272,43 @@ export default function AdminOverviewPage() {
   // Determine button state
   const hasActiveSession = !!activeSession?.session;
   const hasActiveTerm = !!activeSession?.term;
+  const pendingEnd = yearMoment?.kind === 'running' && yearMoment.term.endingAt ? yearMoment.term : null;
 
   const getButtonConfig = () => {
-    if (!hasActiveSession) {
+    const word = terminology.periodSingular;
+    if (!yearMoment || yearMoment.kind === 'empty') {
       return {
-        text: 'Start Session',
+        text: 'Set up the school year',
         icon: Calendar,
-        onClick: () => router.push('/dashboard/school/settings/session'),
+        onClick: () => router.push(`/dashboard/school/school-year/new${yearSection ? `?section=${yearSection.schoolType}` : ''}`),
         variant: 'primary' as const,
       };
-    } else if (!hasActiveTerm) {
+    }
+    if (yearMoment.kind === 'yearEnd') {
+      const next = nextSessionName(yearSection?.current?.name, suggestNextStart(yearSection?.current ?? null).start);
       return {
-        text: `Start ${terminology.periodSingular}`,
+        text: `Start ${next}`,
         icon: Calendar,
-        onClick: () => router.push('/dashboard/school/settings/session'),
+        onClick: () => router.push(`/dashboard/school/school-year/new?section=${yearSection!.schoolType}`),
         variant: 'primary' as const,
       };
-    } else {
+    }
+    if (yearMoment.kind === 'break') {
+      const next = yearMoment.next;
       return {
-        text: `End ${terminology.periodSingular}`,
-        icon: XCircle,
-        onClick: () => setShowEndTermModal(true),
-        variant: 'danger' as const,
+        text: `Start ${next.name || word}`,
+        icon: Calendar,
+        onClick: () => setYearSheet({ kind: 'start', term: next }),
+        variant: 'primary' as const,
       };
     }
-  };
-
-  const handleEndTerm = async () => {
-    if (!schoolId) {
-      toast.error('School not found');
-      return;
-    }
-
-    try {
-      await endTerm({ schoolId, schoolType: currentType || undefined }).unwrap();
-      toast.success(`${terminology.periodSingular} ended successfully`);
-      setShowEndTermModal(false);
-      refetchActiveSession();
-      refetch();
-      refetchCharts();
-    } catch (error: any) {
-      const errorMessage = getErrorMessage(error);
-      toast.error(errorMessage || `Failed to end ${terminology.periodSingular.toLowerCase()}`);
-    }
+    const running = yearMoment.term;
+    return {
+      text: `End ${running.name || word}`,
+      icon: XCircle,
+      onClick: () => setYearSheet({ kind: 'end', term: running }),
+      variant: 'danger' as const,
+    };
   };
 
   const buttonConfig = getButtonConfig();
@@ -308,7 +320,6 @@ export default function AdminOverviewPage() {
     !isLoadingSetup &&
     !isLoadingSession &&
     !isLoadingSchool &&
-    !isEndingTerm &&
     firstSetupStep?.id === 'session' &&
     !firstSetupStep.done;
 
@@ -483,23 +494,26 @@ export default function AdminOverviewPage() {
 
             <div className="order-3 lg:order-2 w-full lg:w-auto flex justify-start lg:justify-end">
               <PermissionGate resource={PermissionResource.SESSIONS} type={PermissionType.WRITE}>
+                {pendingEnd && schoolId ? (
+                  <UndoEnding schoolId={schoolId} term={pendingEnd} />
+                ) : (
                 <span className={cn(shouldNudgeStartSession && 'overview-cta-nudge')}>
                   <Button
                     variant={isHeaderDestructive ? 'ghost' : buttonConfig.variant}
                     isFlat={isHeaderDestructive}
                     size="sm"
                     onClick={buttonConfig.onClick}
-                    disabled={isEndingTerm || isLoadingSession || isLoadingSchool}
+                    disabled={isLoadingYear || isLoadingSchool}
                     className={cn(
                       'flex items-center gap-2 whitespace-nowrap flex-shrink-0 px-2 py-2 min-w-[120px] transition-all',
                       isHeaderDestructive &&
                         'border border-red-600/45 dark:border-red-500/50 text-red-600 dark:text-red-400 bg-[var(--light-bg)] dark:bg-[var(--dark-bg)] shadow-none hover:bg-red-500/10 dark:hover:bg-red-500/15'
                     )}
                   >
-                    {isEndingTerm || isLoadingSession || isLoadingSchool || !schoolId ? (
+                    {isLoadingYear || isLoadingSchool || !schoolId ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin text-current" />
-                        {isEndingTerm ? `Ending...` : `Checking...`}
+                        Checking...
                       </>
                     ) : (
                       <>
@@ -511,6 +525,7 @@ export default function AdminOverviewPage() {
                     )}
                   </Button>
                 </span>
+                )}
               </PermissionGate>
             </div>
 
@@ -700,7 +715,12 @@ export default function AdminOverviewPage() {
           !isSummaryLoading && !error && stats && (
             <>
               {/* Hero row: stat tiles + readiness ring */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 mb-6">
+              <div
+                className={cn(
+                  'grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 mb-6 transition-opacity duration-300',
+                  isTypeRefreshing && 'opacity-70',
+                )}
+              >
                 <RevealStagger className="lg:col-span-7 grid grid-cols-2 gap-4 md:gap-6">
                   <OverviewStatTile
                     title="Total Students"
@@ -737,7 +757,7 @@ export default function AdminOverviewPage() {
                 </RevealStagger>
 
                 <Reveal className="lg:col-span-5" delay={0.1} from="right">
-                  <div className="h-full relative overflow-hidden rounded-3xl p-6 bg-gradient-to-br from-[var(--agora-blue)] to-[#0057d9] text-white dark:from-white/5 dark:to-white/5 dark:bg-white/5 flex flex-col justify-between gap-5">
+                  <div className="h-full relative overflow-hidden rounded-3xl p-6 bg-[var(--agora-blue)] text-white dark:bg-white/5 flex flex-col justify-between gap-5">
                     <div>
                       <p className="text-xs font-medium text-white/75">
                         {setupIncomplete ? 'School readiness' : 'Term progress'}
@@ -746,18 +766,30 @@ export default function AdminOverviewPage() {
                         {setupIncomplete ? 'Getting your school ready' : activeSession?.term?.name || 'No active term'}
                       </h2>
                     </div>
+                    {!setupProgress && !setupError ? (
+                      // Until the real progress arrives, a placeholder: the steps without data
+                      // all read "not done", which flashed "0%, Set up the school year".
+                      <div className="flex items-center gap-5" aria-busy="true">
+                        <div className="h-[120px] w-[120px] shrink-0 animate-pulse rounded-full bg-white/15" />
+                        <div className="flex-1 space-y-2">
+                          <div className="h-3 w-20 animate-pulse rounded-full bg-white/15" />
+                          <div className="h-3 w-40 animate-pulse rounded-full bg-white/15" />
+                          <div className="mt-3 h-7 w-32 animate-pulse rounded-full bg-white/15" />
+                        </div>
+                      </div>
+                    ) : (
                     <div className="flex items-center gap-5">
-                      <ProgressRing percent={ringPercent} label={ringLabel} onDark />
+                      <SegmentedRing segments={ringSegments} label={ringLabel} onDark />
                       <div className="min-w-0 text-xs">
                         {setupIncomplete && nextSetupStep ? (
                           <>
                             <p className="text-white/75">Up next</p>
-                            <p className="font-semibold leading-snug">{nextSetupStep.title}</p>
+                            <p className="max-w-xs leading-snug text-white/90">{nextSetupStep.description}</p>
                             <Link
                               href={nextSetupStep.href}
                               className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[var(--agora-blue)] hover:bg-white/90 dark:bg-[var(--agora-blue)] dark:text-white dark:hover:opacity-90 transition-opacity"
                             >
-                              Continue setup <ArrowRight className="h-3.5 w-3.5" />
+                              {nextSetupStep.title} <ArrowRight className="h-3.5 w-3.5" />
                             </Link>
                           </>
                         ) : (
@@ -767,21 +799,27 @@ export default function AdminOverviewPage() {
                         )}
                       </div>
                     </div>
+                    )}
                   </div>
                 </Reveal>
               </div>
 
               {/* Lois insights + Getting ready */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 mb-6 items-stretch">
-                <Reveal className="lg:col-span-7" from="left">
+              {/* Setup progress and the next step live in the readiness card above;
+                  the separate checklist card repeated them, so it is not shown here. */}
+              <div className="mb-6">
+                <Reveal from="left">
                   {schoolId && <LoisInboxCard schoolId={schoolId} variant="panel" />}
                 </Reveal>
-                <div className="lg:col-span-5 [&_*:where(.rounded-lg)]:rounded-3xl">
-                  <Reveal delay={0.1} from="right">
-                    <SchoolSetupChecklist />
-                  </Reveal>
-                </div>
               </div>
+
+              {schoolId && (
+                <PermissionGate resource={PermissionResource.SUBJECTS} type={PermissionType.READ}>
+                  <div className="mb-6">
+                    <TeachingLoadCard schoolId={schoolId} schoolType={currentType} />
+                  </div>
+                </PermissionGate>
+              )}
 
               {/* Distribution + weekly activity */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 mb-6">
@@ -827,7 +865,7 @@ export default function AdminOverviewPage() {
 
               {/* Recent Students */}
               <Reveal>
-              <Card className="!rounded-3xl">
+              <Card key={currentType || 'all'} className="!rounded-3xl">
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle className="font-bold text-light-text-primary dark:text-dark-text-primary">
@@ -860,17 +898,26 @@ export default function AdminOverviewPage() {
           )
         }
 
-        {/* End Term Modal */}
-        <EndTermModal
-          isOpen={showEndTermModal}
-          onClose={() => setShowEndTermModal(false)}
-          onConfirm={handleEndTerm}
-          isLoading={isEndingTerm}
-          termName={activeSession?.term?.name}
-          sessionName={activeSession?.session?.name}
-          termLabel={terminology.periodSingular}
-          termEndDate={activeSession?.term?.endDate}
-        />
+        {schoolId && yearSection && (
+          <>
+            <StartTermSheet
+              open={yearSheet?.kind === 'start'}
+              onClose={() => setYearSheet(null)}
+              schoolId={schoolId}
+              section={yearSection.schoolType as Section}
+              term={yearSheet?.kind === 'start' ? yearSheet.term : null}
+              sections={yearSections}
+            />
+            <EndTermSheet
+              open={yearSheet?.kind === 'end'}
+              onClose={() => setYearSheet(null)}
+              schoolId={schoolId}
+              section={yearSection.schoolType as Section}
+              term={yearSheet?.kind === 'end' ? yearSheet.term : null}
+              sections={yearSections}
+            />
+          </>
+        )}
 
         {/* Edit Term Dates Modal */}
         {

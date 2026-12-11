@@ -235,7 +235,7 @@ export function TermsSessionsSettingsTab() {
               )}
 
               <Button asChild className="rounded-xl" style={{ fontSize: 'var(--text-body)' }}>
-                <Link href="/dashboard/school/settings/session">
+                <Link href="/dashboard/school/calendar">
                   {hasActiveSession
                     ? `Open session & ${termLabelLower} wizard`
                     : 'Start session wizard'}

@@ -251,7 +251,7 @@ export default function RegisterSchoolPage() {
                                     setFormData((prev) => ({ ...prev, slug: normalizeSlug(e.target.value) }));
                                 }}
                                 className="flex-1 px-4 py-2 border-2 rounded-lg bg-[var(--light-input)] dark:bg-[var(--dark-input)] text-[var(--light-text-primary)] dark:text-[var(--dark-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#2490FD] border-[var(--light-border)] dark:border-[var(--dark-border)]"
-                                placeholder="beulah"
+                                placeholder="yourschool"
                             />
                             <span className="text-sm text-[var(--light-text-muted)] dark:text-[var(--dark-text-muted)] whitespace-nowrap">
                                 .myschoolbud.com

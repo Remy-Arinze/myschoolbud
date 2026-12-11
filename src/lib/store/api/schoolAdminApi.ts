@@ -58,6 +58,7 @@ export interface SchoolSetupProgress {
   hasSubjects: boolean;
   hasClasses: boolean;
   hasStaff: boolean;
+  hasSchoolDay?: boolean;
   hasTimetable: boolean;
   hasCurriculum: boolean;
   hasStudents: boolean;
@@ -120,6 +121,11 @@ export interface StaffListMeta {
   totalPages: number;
   hasNext: boolean;
   hasPrev: boolean;
+  statusCounts?: {
+    active: number;
+    pending: number;
+    suspended: number;
+  };
 }
 
 export interface StaffListResponse {
@@ -183,6 +189,9 @@ export enum PermissionResource {
   TRANSFERS = 'TRANSFERS',
   INTEGRATIONS = 'INTEGRATIONS',
   SETTINGS = 'SETTINGS',
+  BURSARY = 'BURSARY',
+  /** Graduation / exit clearance (phase 3). Granted nowhere in the UI yet. */
+  CLEARANCE = 'CLEARANCE',
 }
 
 // Subscription Types
@@ -319,6 +328,19 @@ export interface GetStaffListParams {
   search?: string;
   role?: string;
   schoolType?: string;
+  status?: 'active' | 'pending' | 'suspended';
+}
+
+export interface ClassRemovalCheck {
+  id: string;
+  name: string;
+  students: number;
+  hasHistory: boolean;
+  timetablePeriods: number;
+  teacherAssignments: number;
+  siblings: { id: string; name: string; students: number; capacity: number | null }[];
+  /** How spreading the students across the other arms would split them (null with fewer than two other arms). */
+  spread: { id: string; name: string; adds: number }[] | null;
 }
 
 export interface ResponseDto<T> {
@@ -869,6 +891,8 @@ export interface Term {
   isInExamPeriod?: boolean;
   isLessonScheduleActive?: boolean;
   termPhase?: 'NOT_STARTED' | 'IN_SESSION' | 'EXAM_PERIOD' | 'OVERDUE' | 'ENDED';
+  /** Set when the term has been asked to end: it locks at this time unless undone. */
+  endingAt?: string | null;
   createdAt: string;
 }
 
@@ -918,9 +942,34 @@ export interface TermDateInput {
 
 export interface StartTermDto extends InitializeSessionDto {
   termId?: string;
+  /** Students who repeat their class this year (new session, promotion only). */
+  holdBack?: string[];
   startingTermNumber?: number;
   termDates?: TermDateInput[];
   carryOver?: boolean;
+}
+
+export interface YearSection {
+  schoolType: 'PRIMARY' | 'SECONDARY' | 'TERTIARY';
+  current: AcademicSession | null;
+  previous: AcademicSession | null;
+  usedNames: string[];
+}
+
+export interface PromotionGroup {
+  key: string;
+  fromLevel: string;
+  fromArm: string | null;
+  toLevel: string | null;
+  toArm: string | null;
+  graduating: boolean;
+  students: { id: string; name: string }[];
+}
+
+export interface PromotionPreview {
+  fromTerm: { id: string; name: string } | null;
+  total: number;
+  groups: PromotionGroup[];
 }
 
 export interface StartTermResponse {
@@ -953,6 +1002,9 @@ export interface UpdateSessionDatesDto {
 
 export interface TimetablePeriod {
   id: string;
+  /** An option block lesson: each student goes to their own option */
+  optionBlockId?: string;
+  blockOptions?: { subjectId: string; subjectName: string; teacherId: string | null; teacherName: string | null }[];
   dayOfWeek: DayOfWeek;
   startTime: string;
   endTime: string;
@@ -1039,6 +1091,8 @@ export interface CreateTimetablePeriodDto {
   type?: PeriodType;
   subjectId?: string | null;
   courseId?: string | null;
+  /** Place an option block here (clears the subject and teacher); null takes it out */
+  optionBlockId?: string | null;
   teacherId?: string;
   roomId?: string;
   classId?: string;
@@ -1267,6 +1321,165 @@ export interface TeacherWithWorkload {
   classCount?: number;   // Unique classes teaching
 }
 
+export interface TeachingChange {
+  classArmId: string;
+  subjectId: string;
+  teacherId: string | null;
+  /** AUTO when the system proposed it (Suggest, Rebalance). */
+  origin?: 'MANUAL' | 'AUTO';
+}
+
+export type LoadState = 'UNDER' | 'HEALTHY' | 'NEAR_FULL' | 'OVER' | 'OVER_APPROVED';
+
+/** Advisory load analysis of the saved assignments (never blocks anything). */
+export interface TeachingLoadAnalysis {
+  policy: { max: number; min: number; nearFullPercent: number };
+  teachers: {
+    teacherId: string;
+    planned: number;
+    timetabled: number | null;
+    min: number;
+    max: number;
+    state: LoadState;
+    excess: number;
+    room: number;
+  }[];
+  moves: {
+    classArmId: string;
+    className: string;
+    subjectId: string;
+    subjectName: string;
+    periods: number;
+    fromTeacherId: string;
+    toTeacherId: string;
+    overridesManual: boolean;
+  }[];
+  gaps: {
+    subjectId: string;
+    subjectName: string;
+    shortfall: number;
+    unstaffed: number;
+    overloadedTeacherIds: string[];
+    advice: 'HIRE' | 'PART_TIME' | 'CROSS_TRAIN';
+    hires: number;
+    crossTrainIds: string[];
+  }[];
+  summary: {
+    over: number;
+    overApproved: number;
+    nearFull: number;
+    under: number;
+    healthy: number;
+    unstaffedLessons: number;
+    timetableDrift: number;
+    /** Lessons a week only new staff can cover, and about how many full-time teachers that is. */
+    uncoveredLessons: number;
+    teachersNeeded: number;
+  };
+}
+
+export interface TeacherLoadSettings {
+  maxPeriodsPerWeek?: number | null;
+  minPeriodsPerWeek?: number | null;
+  loadNote?: string | null;
+  overloadApprovedUpTo?: number | null;
+  overloadReason?: string | null;
+}
+
+export interface TeachingBoard {
+  session: { id: string; name: string } | null;
+  defaultCap: number;
+  loadPolicy: { max: number; min: number; nearFullPercent: number };
+  analysis: TeachingLoadAnalysis;
+  levels: { id: string; name: string; arms: { id: string; name: string }[] }[];
+  /** Each arm's class teacher (primary: teaches every subject that has no specialist). */
+  classTeachers: { classArmId: string; teacherId: string }[];
+  plan: { classLevelId: string; subjectId: string; kind: string; periods: number }[];
+  subjects: { id: string; name: string; code: string | null; field: string | null }[];
+  teachers: {
+    id: string;
+    name: string;
+    photo: string | null;
+    /** Effective max and min (own, or the school's). */
+    cap: number;
+    min: number;
+    ownMax: number | null;
+    ownMin: number | null;
+    loadNote: string | null;
+    overloadApprovedUpTo: number | null;
+    overloadReason: string | null;
+    subjectIds: string[];
+  }[];
+  assignments: { classArmId: string; subjectId: string; teacherId: string; origin?: 'MANUAL' | 'AUTO' }[];
+  blocks?: { id: string; name: string; classLevelId: string; periods: number; options: { subjectId: string; teacherId: string | null }[] }[];
+}
+
+export type SubjectPlanKind = 'COMPULSORY' | 'ELECTIVE' | 'TRADE' | 'FAITH' | 'LANGUAGE' | 'OPTIONAL';
+export type SubjectPlanStream = 'PRIMARY' | 'JUNIOR' | 'SENIOR';
+
+export interface SubjectPlanCell {
+  classLevelId: string;
+  subjectId: string;
+  kind: SubjectPlanKind;
+  periods: number;
+  doubles: number;
+}
+
+export interface SubjectTrack {
+  id: string;
+  name: string;
+  subjectIds: string[];
+}
+
+export interface SubjectTracksData {
+  tracks: SubjectTrack[];
+  electives: { id: string; name: string; field: string | null; levelIds: string[] }[];
+  levels: { id: string; name: string; arms: { id: string; name: string; trackId: string | null; students: number }[]; blocks: OptionBlock[] }[];
+}
+
+export interface SubjectChoicesData {
+  session: { id: string; name: string };
+  level: { id: string; name: string };
+  arms: { id: string; name: string; track: SubjectTrack | null }[];
+  subjects: { id: string; name: string; kind: string; periods: number }[];
+  /** choices null = following the arm's track */
+  students: { id: string; name: string; gender: string | null; armId: string; choices: string[] | null }[];
+  blocks: OptionBlock[];
+  teachers: { id: string; name: string; subjectIds: string[] }[];
+}
+
+/** Electives that run at the same time in every arm of a level; each student goes to one option */
+export interface OptionBlock {
+  id: string;
+  name: string;
+  periods: number;
+  options: { subjectId: string; subjectName: string; teacherId: string | null; teacherName: string | null }[];
+}
+
+export interface SubjectPlanChange {
+  classLevelId: string;
+  subjectId: string;
+  kind?: SubjectPlanKind;
+  periods?: number;
+  doubles?: number;
+  remove?: boolean;
+}
+
+export interface SubjectPlan {
+  week: { days: number; lessonsPerDay: number; lessonSlots: number };
+  levels: { id: string; name: string; code: string | null; level: number; stream: SubjectPlanStream | null }[];
+  subjects: {
+    id: string;
+    name: string;
+    code: string | null;
+    levelStream: string | null;
+    isLibrary: boolean;
+    field: string | null;
+    offerings: { stream: SubjectPlanStream; kind: SubjectPlanKind; periods: number }[] | null;
+  }[];
+  entries: SubjectPlanCell[];
+}
+
 export interface Subject {
   id: string;
   name: string;
@@ -1282,6 +1495,8 @@ export interface Subject {
   description?: string;
   agoraSubjectId?: string;
   agoraLevelStreams?: string[];
+  /** Library field: CORE, SCIENCE, HUMANITIES, BUSINESS, ARTS, LANGUAGE, FAITH, TRADE */
+  field?: string;
   levelStream?: 'JUNIOR' | 'SENIOR' | 'ALL';
   isAgoraStandard: boolean;
   category?: string;
@@ -1831,6 +2046,8 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         const queryString = queryParams.toString();
         return `/school-admin/dashboard${queryString ? `?${queryString}` : ''}`;
       },
+      serializeQueryArgs: ({ queryArgs, endpointName }) => `${endpointName}(${queryArgs || 'all'})`,
+      keepUnusedDataFor: 120,
       providesTags: ['School'],
     }),
     getSchoolAdminDashboardCharts: builder.query<ResponseDto<SchoolDashboardCharts>, string | undefined>({
@@ -1840,6 +2057,8 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         const queryString = queryParams.toString();
         return `/school-admin/dashboard/charts${queryString ? `?${queryString}` : ''}`;
       },
+      serializeQueryArgs: ({ queryArgs, endpointName }) => `${endpointName}(${queryArgs || 'all'})`,
+      keepUnusedDataFor: 120,
       providesTags: ['School'],
     }),
     getSetupProgress: builder.query<ResponseDto<SchoolSetupProgress>, string | undefined>({
@@ -1849,6 +2068,8 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         const queryString = queryParams.toString();
         return `/school-admin/setup-progress${queryString ? `?${queryString}` : ''}`;
       },
+      serializeQueryArgs: ({ queryArgs, endpointName }) => `${endpointName}(${queryArgs || 'all'})`,
+      keepUnusedDataFor: 120,
       providesTags: ['School', 'Timetable', 'Subject', 'Class', 'Curriculum'],
     }),
     // Get staff list with pagination, search, and filtering
@@ -1860,6 +2081,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         if (params.search) queryParams.append('search', params.search);
         if (params.role) queryParams.append('role', params.role);
         if (params.schoolType) queryParams.append('schoolType', params.schoolType);
+        if (params.status) queryParams.append('status', params.status);
         const queryString = queryParams.toString();
         return `/school-admin/staff${queryString ? `?${queryString}` : ''}`;
       },
@@ -2061,11 +2283,19 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       ],
     }),
     // Delete a class
-    deleteClass: builder.mutation<ResponseDto<void>, { schoolId: string; classId: string; forceDelete?: boolean }>({
-      query: ({ schoolId, classId, forceDelete }) => ({
-        url: `/schools/${schoolId}/classes/${classId}${forceDelete ? '?force=true' : ''}`,
-        method: 'DELETE',
-      }),
+    // What removing a class arm would affect, asked before the confirm dialog shows its choices.
+    getClassRemovalCheck: builder.query<ResponseDto<ClassRemovalCheck>, { schoolId: string; classId: string }>({
+      query: ({ schoolId, classId }) => `/schools/${schoolId}/classes/${classId}/removal-check`,
+      keepUnusedDataFor: 0,
+    }),
+    deleteClass: builder.mutation<ResponseDto<void>, { schoolId: string; classId: string; forceDelete?: boolean; moveTo?: string }>({
+      query: ({ schoolId, classId, forceDelete, moveTo }) => {
+        const q = new URLSearchParams();
+        if (forceDelete) q.set('force', 'true');
+        if (moveTo) q.set('moveTo', moveTo);
+        const qs = q.toString();
+        return { url: `/schools/${schoolId}/classes/${classId}${qs ? `?${qs}` : ''}`, method: 'DELETE' };
+      },
       invalidatesTags: [
         { type: 'Class', id: 'LIST' },
         'School',
@@ -2117,6 +2347,17 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       },
       providesTags: ['Session'],
     }),
+    // School year page: every section's latest session and terms in one request
+    getYearOverview: builder.query<ResponseDto<{ sections: YearSection[] }>, { schoolId: string }>({
+      query: ({ schoolId }) => `/schools/${schoolId}/sessions/overview`,
+      providesTags: ['Session'],
+    }),
+    getPromotionPreview: builder.query<ResponseDto<PromotionPreview>, { schoolId: string; schoolType: string; name: string }>({
+      query: ({ schoolId, schoolType, name }) =>
+        `/schools/${schoolId}/sessions/promotion-preview?schoolType=${encodeURIComponent(schoolType)}&name=${encodeURIComponent(name)}`,
+      providesTags: ['Session'],
+      keepUnusedDataFor: 30,
+    }),
     getActiveSession: builder.query<ResponseDto<ActiveSession>, { schoolId: string; schoolType?: string }>({
       query: ({ schoolId, schoolType }) => {
         const queryParams = new URLSearchParams();
@@ -2161,16 +2402,25 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       }),
       invalidatesTags: ['Session', 'School'],
     }),
-    endTerm: builder.mutation<ResponseDto<{ term: Term }>, { schoolId: string; schoolType?: string }>({
-      query: ({ schoolId, schoolType }) => {
+    endTerm: builder.mutation<ResponseDto<{ term: Term }>, { schoolId: string; schoolType?: string; undoHours?: number }>({
+      query: ({ schoolId, schoolType, undoHours }) => {
         const queryParams = new URLSearchParams();
         if (schoolType) queryParams.append('schoolType', schoolType);
+        if (undoHours) queryParams.append('undoHours', String(undoHours));
         const queryString = queryParams.toString();
         return {
           url: `/schools/${schoolId}/sessions/end-term${queryString ? `?${queryString}` : ''}`,
           method: 'POST',
         };
       },
+      invalidatesTags: ['Session', 'School'],
+    }),
+    cancelTermEnding: builder.mutation<ResponseDto<{ term: Term }>, { schoolId: string; termId: string }>({
+      query: ({ schoolId, termId }) => ({
+        url: `/schools/${schoolId}/sessions/cancel-term-ending`,
+        method: 'POST',
+        body: { termId },
+      }),
       invalidatesTags: ['Session', 'School'],
     }),
     reactivateTerm: builder.mutation<ResponseDto<{ term: Term }>, { schoolId: string; termId: string; schoolType?: string }>({
@@ -2429,12 +2679,14 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
           termId: string;
           classId?: string;
           classArmId?: string;
+          notify?: boolean;
           periods: Array<{
             dayOfWeek: DayOfWeek;
             startTime: string;
             endTime: string;
             type?: PeriodType;
             subjectId?: string;
+            optionBlockId?: string;
             courseId?: string;
             teacherId?: string;
             roomId?: string;
@@ -2495,6 +2747,43 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         method: 'POST',
         body: data,
       }),
+      invalidatesTags: ['Timetable'],
+    }),
+    /** Lois fills many classes at once; nobody ends up in two classes. */
+    applyCurateAll: builder.mutation<
+      ResponseDto<{
+        filled: Array<{ label: string; lessons: number; withoutTeacher: number }>;
+        skipped: Array<{ label: string; reason: string }>;
+      }>,
+      {
+        schoolId: string;
+        termId: string;
+        mode?: 'FILL_EMPTY' | 'REPLACE';
+        targets: Array<{ classId?: string; classArmId?: string }>;
+      }
+    >({
+      query: ({ schoolId, ...body }) => ({ url: `/schools/${schoolId}/timetable/curate/apply-all`, method: 'POST', body }),
+      invalidatesTags: ['Timetable', 'TeacherWorkload', 'TeachingBoard'],
+    }),
+    /** Copy one term's timetables into another (classes that already have one are kept). */
+    copyTermTimetables: builder.mutation<
+      ResponseDto<{ classesCopied: number; classesSkipped: number; lessons: number; teachersCleared: number }>,
+      { schoolId: string; fromTermId: string; toTermId: string; schoolType?: string; overwrite?: boolean }
+    >({
+      query: ({ schoolId, ...body }) => ({ url: `/schools/${schoolId}/timetable/copy-term`, method: 'POST', body }),
+      invalidatesTags: ['Timetable', 'TeacherWorkload', 'TeachingBoard'],
+    }),
+    /** Move a term's timetables onto new school-day times, keeping each lesson's place. */
+    retimeTermTimetables: builder.mutation<
+      ResponseDto<{ moved: number; skipped: string[] }>,
+      {
+        schoolId: string;
+        termId: string;
+        schoolType: string;
+        periods: Array<{ startTime: string; endTime: string; type: string; label?: string }>;
+      }
+    >({
+      query: ({ schoolId, ...body }) => ({ url: `/schools/${schoolId}/timetable/retime`, method: 'POST', body }),
       invalidatesTags: ['Timetable'],
     }),
     // Resource endpoints
@@ -2797,9 +3086,96 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       }),
       invalidatesTags: ['Timetable', 'Subject'],
     }),
+    getTeachingBoard: builder.query<ResponseDto<TeachingBoard>, { schoolId: string; schoolType: 'PRIMARY' | 'SECONDARY' }>({
+      query: ({ schoolId, schoolType }) => `/schools/${schoolId}/timetable/teaching-board?schoolType=${schoolType}`,
+      providesTags: ['TeachingBoard'],
+    }),
+    saveTeachingChanges: builder.mutation<
+      ResponseDto<{ saved: number; removed: number; newSubjectsForTeachers: number; classTeachers: number; skipped: number }>,
+      {
+        schoolId: string;
+        schoolType: 'PRIMARY' | 'SECONDARY';
+        changes: TeachingChange[];
+        classTeachers?: { classArmId: string; teacherId: string | null }[];
+      }
+    >({
+      query: ({ schoolId, ...body }) => ({ url: `/schools/${schoolId}/timetable/teaching-board/changes`, method: 'POST', body }),
+      // Teacher lists and subject cards show who teaches what.
+      invalidatesTags: ['TeachingBoard', 'Subject', 'TeacherSubject', 'TeacherWorkload', 'Class', 'School'],
+    }),
+    updateTeacherLoad: builder.mutation<
+      ResponseDto<{ updated: boolean }>,
+      { schoolId: string; teacherId: string } & TeacherLoadSettings
+    >({
+      query: ({ schoolId, teacherId, ...body }) => ({
+        url: `/schools/${schoolId}/timetable/teaching-board/teachers/${teacherId}/load`,
+        method: 'PATCH',
+        body,
+      }),
+      invalidatesTags: ['TeachingBoard', 'TeacherWorkload'],
+    }),
+    getSubjectPlan: builder.query<ResponseDto<SubjectPlan>, { schoolId: string; schoolType: 'PRIMARY' | 'SECONDARY' }>({
+      query: ({ schoolId, schoolType }) => `/schools/${schoolId}/timetable/subject-plan?schoolType=${schoolType}`,
+      providesTags: ['SubjectPlan'],
+    }),
+    saveSubjectPlanChanges: builder.mutation<ResponseDto<{ saved: number; removed: number }>, { schoolId: string; changes: SubjectPlanChange[] }>({
+      query: ({ schoolId, changes }) => ({ url: `/schools/${schoolId}/timetable/subject-plan/changes`, method: 'POST', body: { changes } }),
+      invalidatesTags: ['SubjectPlan', 'TeachingBoard'],
+    }),
+    getSubjectTracks: builder.query<ResponseDto<SubjectTracksData>, { schoolId: string }>({
+      query: ({ schoolId }) => `/schools/${schoolId}/timetable/subject-tracks`,
+      providesTags: ['SubjectTracks'],
+    }),
+    setUpSubjectTracks: builder.mutation<ResponseDto<{ created: number; armsGuessed: number }>, { schoolId: string }>({
+      query: ({ schoolId }) => ({ url: `/schools/${schoolId}/timetable/subject-tracks/set-up`, method: 'POST' }),
+      invalidatesTags: ['SubjectTracks', 'SubjectChoices', 'TeachingBoard'],
+    }),
+    saveSubjectTracks: builder.mutation<
+      ResponseDto<{ saved: number; removed: number }>,
+      { schoolId: string; tracks: SubjectTrack[]; removeIds?: string[]; arms?: { armId: string; trackId: string | null }[] }
+    >({
+      query: ({ schoolId, ...body }) => ({ url: `/schools/${schoolId}/timetable/subject-tracks`, method: 'POST', body }),
+      invalidatesTags: ['SubjectTracks', 'SubjectChoices', 'TeachingBoard'],
+    }),
+    getSubjectChoices: builder.query<ResponseDto<SubjectChoicesData>, { schoolId: string; classLevelId: string }>({
+      query: ({ schoolId, classLevelId }) => `/schools/${schoolId}/timetable/subject-choices?classLevelId=${classLevelId}`,
+      providesTags: ['SubjectChoices'],
+    }),
+    saveSubjectChoices: builder.mutation<
+      ResponseDto<{ saved: number }>,
+      { schoolId: string; items: { studentId: string; subjectIds: string[] | null }[] }
+    >({
+      query: ({ schoolId, items }) => ({ url: `/schools/${schoolId}/timetable/subject-choices`, method: 'POST', body: { items } }),
+      invalidatesTags: ['SubjectChoices'],
+    }),
+    saveOptionBlocks: builder.mutation<
+      ResponseDto<{ saved: number; removed: number }>,
+      {
+        schoolId: string;
+        classLevelId: string;
+        blocks: { id: string; name: string; periods: number; options: { subjectId: string; teacherId: string | null }[] }[];
+      }
+    >({
+      query: ({ schoolId, ...body }) => ({ url: `/schools/${schoolId}/timetable/option-blocks`, method: 'POST', body }),
+      invalidatesTags: ['SubjectChoices', 'SubjectTracks', 'Timetable', 'TeachingBoard'],
+    }),
+    startSubjectPlanFromTemplate: builder.mutation<
+      ResponseDto<{ saved: number; removed: number; levels: number }>,
+      { schoolId: string; schoolType: 'PRIMARY' | 'SECONDARY'; classLevelIds?: string[] }
+    >({
+      query: ({ schoolId, ...body }) => ({ url: `/schools/${schoolId}/timetable/subject-plan/start-from-template`, method: 'POST', body }),
+      invalidatesTags: ['SubjectPlan'],
+    }),
     previewAutoGenerateSubjects: builder.query<
       ResponseDto<{
-        subjects: { id: string; name: string; code?: string; category?: string }[];
+        subjects: {
+          id: string;
+          name: string;
+          code?: string;
+          category?: string;
+          field?: string;
+          offerings?: { stream: 'PRIMARY' | 'JUNIOR' | 'SENIOR'; kind: 'COMPULSORY' | 'ELECTIVE' | 'TRADE' | 'FAITH' | 'LANGUAGE' | 'OPTIONAL'; periods: number }[];
+        }[];
       }>,
       { schoolId: string; schoolType: 'PRIMARY' | 'SECONDARY' }
     >({
@@ -3186,9 +3562,9 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         method: 'POST',
         body: student,
       }),
-      invalidatesTags: (result, error, { schoolId, student }) => [
-        { type: 'School', id: schoolId },
-        'School',
+      // Only what a new student changes: student lists and class counts. Dashboards refetch
+      // when opened; the bare 'School' tag used to reload ~8 unrelated screens at once.
+      invalidatesTags: (result, error, { student }) => [
         'Student',
         { type: 'Student', id: `class-${student.classLevel}` },
         { type: 'Class', id: 'LIST' },
@@ -3218,13 +3594,14 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       invalidatesTags: (result, error, { schoolId }) => [{ type: 'School', id: schoolId }],
     }),
     // Get students list
-    getStudents: builder.query<ResponseDto<PaginatedResponse<StudentWithEnrollment> & { statusCounts?: Record<string, number> }>, { schoolId: string; page?: number; limit?: number; schoolType?: string; search?: string }>({
+    getStudents: builder.query<ResponseDto<PaginatedResponse<StudentWithEnrollment> & { statusCounts?: Record<string, number> }>, { schoolId: string; page?: number; limit?: number; schoolType?: string; search?: string; status?: 'active' | 'pending' | 'suspended' }>({
       query: ({ schoolId, ...params }) => {
         const queryParams = new URLSearchParams();
         if (params.page) queryParams.append('page', params.page.toString());
         if (params.limit) queryParams.append('limit', params.limit.toString());
         if (params.schoolType) queryParams.append('schoolType', params.schoolType);
         if (params.search) queryParams.append('search', params.search);
+        if (params.status) queryParams.append('status', params.status);
         const queryString = queryParams.toString();
         return `/schools/${schoolId}/students${queryString ? `?${queryString}` : ''}`;
       },
@@ -3809,12 +4186,12 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         expiresAt: string;
         message: string;
       }>,
-      { schoolId: string; studentId: string; reason?: string }
+      { schoolId: string; studentId: string; reason?: string; financeOverrideReason?: string }
     >({
-      query: ({ schoolId, studentId, reason }) => ({
+      query: ({ schoolId, studentId, reason, financeOverrideReason }) => ({
         url: `/schools/${schoolId}/transfers/outgoing/generate`,
         method: 'POST',
-        body: { studentId, reason },
+        body: { studentId, reason, financeOverrideReason },
       }),
       invalidatesTags: ['School'],
     }),
@@ -4475,17 +4852,21 @@ export const {
   useCreateClassMutation,
   useUpdateClassMutation,
   useDeleteClassMutation,
+  useGetClassRemovalCheckQuery,
   useAssignTeacherToClassMutation,
   useRemoveTeacherFromClassMutation,
   // Session hooks
   useGetTermsQuery,
   useGetSessionsQuery,
   useGetActiveSessionQuery,
+  useGetYearOverviewQuery,
+  useGetPromotionPreviewQuery,
   useCreateTermMutation,
   useStartNewTermMutation,
   useMigrateStudentsMutation,
   useEndTermMutation,
   useReactivateTermMutation,
+  useCancelTermEndingMutation,
   useEndSessionMutation,
   useUpdateSessionDatesMutation,
   useUpdateTermDatesMutation,
@@ -4509,6 +4890,9 @@ export const {
   useReplaceTimetableMutation,
   usePreviewCurateTimetableMutation,
   useApplyCurateTimetableMutation,
+  useApplyCurateAllMutation,
+  useCopyTermTimetablesMutation,
+  useRetimeTermTimetablesMutation,
   // Resource hooks
   useGetClassLevelsQuery,
   useGetClassArmsQuery,
@@ -4539,6 +4923,18 @@ export const {
   useGetLevelResourcesQuery,
   // Subject endpoints
   useGetSubjectsQuery,
+  useGetSubjectPlanQuery,
+  useGetSubjectTracksQuery,
+  useSetUpSubjectTracksMutation,
+  useSaveSubjectTracksMutation,
+  useGetSubjectChoicesQuery,
+  useSaveSubjectChoicesMutation,
+  useSaveOptionBlocksMutation,
+  useGetTeachingBoardQuery,
+  useSaveTeachingChangesMutation,
+  useUpdateTeacherLoadMutation,
+  useSaveSubjectPlanChangesMutation,
+  useStartSubjectPlanFromTemplateMutation,
   useCreateSubjectMutation,
   useUpdateSubjectMutation,
   useDeleteSubjectMutation,

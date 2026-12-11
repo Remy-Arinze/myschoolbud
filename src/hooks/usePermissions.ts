@@ -273,6 +273,7 @@ export const ROUTE_PERMISSIONS: Record<string, { resource: PermissionResource; t
   '/dashboard/school/calendar': { resource: PermissionResource.CALENDAR, type: PermissionType.READ },
 
   // Sessions
+  '/dashboard/school/school-year': { resource: PermissionResource.SESSIONS, type: PermissionType.READ },
   '/dashboard/school/session': { resource: PermissionResource.SESSIONS, type: PermissionType.READ },
 
   // Admissions
@@ -294,6 +295,9 @@ export const ROUTE_PERMISSIONS: Record<string, { resource: PermissionResource; t
   // Transfers (new)
   '/dashboard/school/transfers': { resource: PermissionResource.TRANSFERS, type: PermissionType.READ },
 
+  // Bursary (prefix match covers every sub-page; writes are gated per action)
+  '/dashboard/school/bursary': { resource: PermissionResource.BURSARY, type: PermissionType.READ },
+
   // Settings
   '/dashboard/school/settings/profile': { resource: PermissionResource.SETTINGS, type: PermissionType.READ },
   '/dashboard/school/settings/session': { resource: PermissionResource.SETTINGS, type: PermissionType.READ },
@@ -301,7 +305,6 @@ export const ROUTE_PERMISSIONS: Record<string, { resource: PermissionResource; t
   // Personal / adjacent screens
   '/dashboard/school/notifications': { resource: PermissionResource.OVERVIEW, type: PermissionType.READ },
   '/dashboard/school/levels': { resource: PermissionResource.CLASSES, type: PermissionType.READ },
-  '/dashboard/school/marketplace': { resource: PermissionResource.INTEGRATIONS, type: PermissionType.READ },
   '/dashboard/school/reactivate': { resource: PermissionResource.SETTINGS, type: PermissionType.READ },
   '/dashboard/school/subscription/callback': { resource: PermissionResource.SUBSCRIPTIONS, type: PermissionType.READ },
   '/dashboard/school/subscription/downgrade': { resource: PermissionResource.SUBSCRIPTIONS, type: PermissionType.READ },

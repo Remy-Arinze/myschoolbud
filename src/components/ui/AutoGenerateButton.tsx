@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from './Button';
 import { LoisOrb } from '@/components/ai/LoisOrb';
@@ -13,6 +14,8 @@ interface AutoGenerateButtonProps {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   className?: string;
+  /** Shown after the label, e.g. a plan chip */
+  trailing?: ReactNode;
 }
 
 export function AutoGenerateButton({
@@ -24,6 +27,7 @@ export function AutoGenerateButton({
   variant = 'secondary',
   size = 'sm',
   className = '',
+  trailing,
 }: AutoGenerateButtonProps) {
   return (
     <Button
@@ -42,6 +46,7 @@ export function AutoGenerateButton({
         <>
           <LoisOrb size="xs" className="mr-1" />
           {label}
+          {trailing}
         </>
       )}
     </Button>

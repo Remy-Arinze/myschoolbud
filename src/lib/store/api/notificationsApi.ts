@@ -77,6 +77,8 @@ export const notificationsApi = apiSlice.injectEndpoints({
       void
     >({
       query: () => '/notifications/push/vapid-public-key',
+      // The server's key doesn't change while the app is open.
+      keepUnusedDataFor: 60 * 60 * 24,
     }),
     subscribePush: builder.mutation<
       { success: boolean },

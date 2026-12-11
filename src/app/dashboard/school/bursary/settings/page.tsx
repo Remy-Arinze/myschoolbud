@@ -1,0 +1,383 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, Layers, Lock, Plus, ShieldAlert, ShieldCheck, ShieldOff, ListPlus } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { PermissionGate } from '@/components/permissions/PermissionGate';
+import { PermissionResource, PermissionType, useCurrentAdminPermissions } from '@/hooks/usePermissions';
+import { Button } from '@/components/ui/Button';
+import { PageTransition } from '@/components/ui/PageTransition';
+import { cn } from '@/lib/utils';
+import {
+  ClearanceMode,
+  FeeFrequency,
+  FeeItem,
+  bursaryError,
+  useCreateFeeItemMutation,
+  useGetBursarySettingsQuery,
+  useGetFeeItemsQuery,
+  useSeedFeeItemsMutation,
+  useUpdateBursarySettingsMutation,
+  useUpdateFeeItemMutation,
+} from '@/lib/store/api/bursaryApi';
+import { BursaryShell, EmptyState, Panel, SkeletonRows, listVariants, rowVariants } from '@/components/bursary/kit';
+import { Toggle } from '@/components/bursary/StructureBuilder';
+import { FeeRemindersSection } from '@/components/bursary/FeeReminders';
+import { OnlinePaymentsPanel } from '@/components/bursary/OnlinePaymentsPanel';
+import { inputCls } from '@/components/bursary/RecordPaymentModal';
+
+const FREQ: Record<FeeFrequency, string> = { ONE_OFF: 'One-off', PER_TERM: 'Every term', PER_SESSION: 'Every session' };
+
+const GATES: Array<{ value: ClearanceMode; label: string; body: string; icon: typeof ShieldCheck }> = [
+  { value: 'WARN', label: 'Warn', body: 'Show the balance and ask for a reason before issuing a transfer code. Recommended.', icon: ShieldAlert },
+  { value: 'BLOCK', label: 'Block', body: 'No transfer code until required fees are paid.', icon: ShieldCheck },
+  { value: 'OFF', label: 'Off', body: 'Ignore fees when issuing transfer codes.', icon: ShieldOff },
+];
+
+export default function BursarySettingsPage() {
+  return (
+    <ProtectedRoute roles={['SCHOOL_ADMIN']}>
+      <PageTransition>
+        <BursaryShell title="Bursary settings" subtitle="Where fees are paid to, how families are reminded, and how fees work across the school.">
+          <OnlinePaymentsPanel />
+          <FeeRemindersSection />
+          <section className="space-y-4">
+            <div>
+              <h2 className="font-semibold" style={{ fontSize: 'var(--text-section-title)', fontFamily: 'var(--font-heading)' }}>
+                Fees &amp; records
+              </h2>
+              <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+                Your list of fee items, transfer codes for students who owe, and what receipts say.
+              </p>
+            </div>
+            <FeeItems />
+            <Policies />
+          </section>
+        </BursaryShell>
+      </PageTransition>
+    </ProtectedRoute>
+  );
+}
+
+function FeeItems() {
+  const { data, isLoading } = useGetFeeItemsQuery();
+  const [seed, { isLoading: seeding }] = useSeedFeeItemsMutation();
+  const [create, { isLoading: creating }] = useCreateFeeItemMutation();
+  const [name, setName] = useState('');
+  const [optional, setOptional] = useState(false);
+  const items = data?.data ?? [];
+
+  // Collapsed by default (most schools set items up once, from fee plans); remembered per browser.
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(localStorage.getItem('bursary.feeItems.open') === '1'), []);
+  const toggle = () =>
+    setOpen((o) => {
+      localStorage.setItem('bursary.feeItems.open', o ? '0' : '1');
+      return !o;
+    });
+  const active = items.filter((i) => i.isActive);
+  const summary = isLoading
+    ? 'Loading…'
+    : active.length
+    ? `${active.length} in use · ${active
+        .slice(0, 4)
+        .map((i) => i.name)
+        .join(', ')}${active.length > 4 ? ` +${active.length - 4} more` : ''}`
+    : 'None in use yet';
+
+  const add = async () => {
+    if (name.trim().length < 2) return;
+    try {
+      await create({ name: name.trim(), kind: optional ? 'OPTIONAL' : 'MANDATORY', clearanceRelevant: !optional }).unwrap();
+      setName('');
+      setOptional(false);
+    } catch (e) {
+      toast.error(bursaryError(e));
+    }
+  };
+
+  return (
+    <Panel
+      className={cn('self-start', !open && '[&>header]:border-b-0')}
+      title={
+        <button type="button" onClick={toggle} aria-expanded={open} className="group flex items-center gap-2 text-left">
+          Fee list
+          <ChevronDown className={cn('h-4 w-4 text-[var(--light-text-muted)] transition-transform duration-200', open && 'rotate-180')} />
+        </button>
+      }
+      description={open ? 'The fees you pick from when setting up a fee plan. Amounts are set in each plan.' : summary}
+      action={
+        open &&
+        items.length > 0 && (
+          <PermissionGate resource={PermissionResource.BURSARY} type={PermissionType.WRITE}>
+            <Button
+              size="sm"
+              variant="ghost"
+              isLoading={seeding}
+              onClick={() =>
+                seed()
+                  .unwrap()
+                  .then(() => toast.success('Common items added'))
+                  .catch((e) => toast.error(bursaryError(e)))
+              }
+            >
+              <ListPlus className="mr-1 h-4 w-4" /> Add common items
+            </Button>
+          </PermissionGate>
+        )
+      }
+      bodyClassName="p-0"
+    >
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            {isLoading ? (
+              <SkeletonRows rows={5} />
+            ) : items.length === 0 ? (
+              <EmptyState
+                icon={Layers}
+                title="Your fee list is empty"
+                body="Add tuition, levies and optional extras — or start with a common Nigerian school set and edit it."
+                action={
+                  <Button
+                    variant="primary"
+                    isLoading={seeding}
+                    onClick={() =>
+                      seed()
+                        .unwrap()
+                        .catch((e) => toast.error(bursaryError(e)))
+                    }
+                  >
+                    <ListPlus className="mr-1 h-4 w-4" /> Add common fees
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="max-h-[420px] overflow-y-auto overscroll-contain">
+                <div
+                  className="sticky top-0 z-10 hidden grid-cols-[minmax(0,1fr)_120px_90px_90px_70px] gap-3 border-b border-[var(--light-border)] bg-[var(--light-surface)] px-4 py-2 text-[var(--light-text-muted)] md:grid"
+                  style={{ fontSize: 'var(--text-tiny)' }}
+                >
+                  <span>Item</span>
+                  <span>How often</span>
+                  <span className="text-center">Optional</span>
+                  <span className="text-center" title="Must be paid before the student is cleared">
+                    Clearance
+                  </span>
+                  <span className="text-center">Active</span>
+                </div>
+                <motion.ul variants={listVariants} initial="hidden" animate="show" className="divide-y divide-[var(--light-border)]">
+                  {items.map((i) => (
+                    <motion.li key={i.id} variants={rowVariants}>
+                      <FeeItemRow item={i} />
+                    </motion.li>
+                  ))}
+                </motion.ul>
+              </div>
+            )}
+            <PermissionGate resource={PermissionResource.BURSARY} type={PermissionType.WRITE}>
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--light-border)] p-3">
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && add()}
+                  placeholder="New item, e.g. Sports levy"
+                  className={cn(inputCls, 'max-w-xs flex-1')}
+                />
+                <label className="flex items-center gap-1.5 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+                  <Toggle on={optional} onChange={setOptional} /> Optional
+                </label>
+                <Button size="sm" variant="primary" onClick={add} isLoading={creating} disabled={name.trim().length < 2}>
+                  <Plus className="mr-1 h-4 w-4" /> Add
+                </Button>
+              </div>
+            </PermissionGate>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Panel>
+  );
+}
+
+function FeeItemRow({ item }: { item: FeeItem }) {
+  const [update] = useUpdateFeeItemMutation();
+  const { hasPermission } = useCurrentAdminPermissions();
+  const canEdit = hasPermission(PermissionResource.BURSARY, PermissionType.WRITE);
+  const [name, setName] = useState(item.name);
+  useEffect(() => setName(item.name), [item.name]);
+
+  const patch = async (p: Partial<FeeItem>) => {
+    try {
+      await update({ id: item.id, ...p }).unwrap();
+    } catch (e) {
+      toast.error(bursaryError(e));
+      setName(item.name);
+    }
+  };
+
+  return (
+    <div
+      className={cn(
+        'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_120px_90px_90px_70px]',
+        !item.isActive && 'opacity-50',
+      )}
+    >
+      <div className="min-w-0">
+        <input
+          value={name}
+          disabled={!canEdit}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => name.trim() && name.trim() !== item.name && patch({ name: name.trim() })}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 font-medium outline-none transition hover:border-[var(--light-border)] focus:border-[var(--agora-blue)] focus:bg-white"
+          style={{ fontSize: 'var(--text-body)' }}
+        />
+        {item.usedIn > 0 && (
+          <p className="px-1.5 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>
+            Used in {item.usedIn} structure{item.usedIn === 1 ? '' : 's'}
+          </p>
+        )}
+      </div>
+      <select
+        value={item.frequency}
+        disabled={!canEdit}
+        onChange={(e) => patch({ frequency: e.target.value as FeeFrequency })}
+        className="hidden rounded-md border border-[var(--light-border)] bg-white px-2 py-1 md:block"
+        style={{ fontSize: 'var(--text-small)' }}
+      >
+        {Object.entries(FREQ).map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </select>
+      <div className="hidden justify-center md:flex">
+        <Toggle
+          on={item.kind === 'OPTIONAL'}
+          disabled={!canEdit}
+          onChange={(v) => patch({ kind: v ? 'OPTIONAL' : 'MANDATORY', ...(v ? { clearanceRelevant: false } : {}) })}
+        />
+      </div>
+      <div className="hidden justify-center md:flex">
+        <Toggle on={item.clearanceRelevant} disabled={!canEdit || item.kind === 'OPTIONAL'} onChange={(v) => patch({ clearanceRelevant: v })} />
+      </div>
+      <div className="flex justify-center">
+        <Toggle on={item.isActive} disabled={!canEdit} onChange={(v) => patch({ isActive: v })} />
+      </div>
+    </div>
+  );
+}
+
+function Policies() {
+  const { data, isLoading } = useGetBursarySettingsQuery();
+  const [update, { isLoading: saving }] = useUpdateBursarySettingsMutation();
+  const { hasPermission } = useCurrentAdminPermissions();
+  // Changing school-wide fee rules needs Bursary full control (the server checks this too).
+  const canAdmin = hasPermission(PermissionResource.BURSARY, PermissionType.ADMIN);
+  const s = data?.data;
+  const [footer, setFooter] = useState('');
+  useEffect(() => setFooter(s?.receiptFooter ?? ''), [s?.receiptFooter]);
+
+  const save = async (patch: Parameters<typeof update>[0], msg = 'Saved') => {
+    try {
+      await update(patch).unwrap();
+      toast.success(msg);
+    } catch (e) {
+      toast.error(bursaryError(e, 'Only someone with Bursary full control can change this'));
+    }
+  };
+
+  if (isLoading || !s) return <div className="h-96 animate-pulse rounded-xl bg-[var(--light-surface)]" />;
+
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-2">
+      {!canAdmin && (
+        <p className="flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 lg:col-span-2 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>
+          <Lock className="h-3.5 w-3.5" /> View only. Someone with Bursary full control can change these.
+        </p>
+      )}
+      <Panel title="Transfers" description="What happens when a student who owes fees asks for a transfer code.">
+        <div className="space-y-2">
+          {GATES.map((g) => {
+            const on = s.transferClearanceMode === g.value;
+            return (
+              <button
+                key={g.value}
+                type="button"
+                disabled={saving || !canAdmin}
+                onClick={() => !on && save({ transferClearanceMode: g.value })}
+                className={cn(
+                  'relative flex w-full items-start gap-3 rounded-xl border p-3 text-left transition',
+                  on
+                    ? 'border-[var(--agora-blue)] bg-[color-mix(in_srgb,var(--agora-blue)_6%,white)]'
+                    : cn('border-[var(--light-border)] bg-white', canAdmin && 'hover:border-slate-300'),
+                )}
+              >
+                <g.icon className={cn('mt-0.5 h-4 w-4 shrink-0', on ? 'text-[var(--agora-blue)]' : 'text-[var(--light-text-muted)]')} />
+                <span className="flex-1">
+                  <span className="block font-medium" style={{ fontSize: 'var(--text-body)' }}>
+                    {g.label}
+                  </span>
+                  <span className="block text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+                    {g.body}
+                  </span>
+                </span>
+                <AnimatePresence>
+                  {on && (
+                    <motion.span
+                      layoutId="gate-dot"
+                      className="mt-1 h-2.5 w-2.5 rounded-full bg-[var(--agora-blue)]"
+                      initial={{ scale: 0 }}
+                      animate={{ scale: 1 }}
+                      exit={{ scale: 0 }}
+                    />
+                  )}
+                </AnimatePresence>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>
+          The receiving school never sees your fee records — only whether a transfer code was issued.
+        </p>
+      </Panel>
+
+      <Panel title="Receipts">
+        <label className="block">
+          <span className="mb-1.5 block font-medium" style={{ fontSize: 'var(--text-small)' }}>
+            Footer note
+          </span>
+          <textarea
+            value={footer}
+            onChange={(e) => setFooter(e.target.value)}
+            rows={2}
+            readOnly={!canAdmin}
+            maxLength={300}
+            placeholder="e.g. Fees once paid are not refundable."
+            className={cn(inputCls, 'resize-none')}
+          />
+        </label>
+        {canAdmin && <div className="mt-2 flex justify-end">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={footer === (s.receiptFooter ?? '')}
+            isLoading={saving}
+            onClick={() => save({ receiptFooter: footer.trim() })}
+          >
+            Save footer
+          </Button>
+        </div>}
+      </Panel>
+    </div>
+  );
+}

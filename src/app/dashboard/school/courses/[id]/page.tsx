@@ -1,5 +1,6 @@
 'use client';
 
+import { TimetableWeekView } from '@/components/timetable/TimetableBuilder';
 import { HelpVideoButton } from '@/components/ui/HelpVideoButton';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -77,8 +78,6 @@ function parseClassDetailTab(value: string | null): TabType | null {
   return null;
 }
 
-const DAYS_OF_WEEK = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function classLevelNumber(classLevel?: string | null, name?: string | null): string | null {
   const source = classLevel || name || '';
@@ -453,15 +452,6 @@ export default function ClassDetailPage() {
     }
   };
 
-  // Group timetable by time slots
-  const timetableByTimeSlot = timetable.reduce((acc: Record<string, TimetablePeriod[]>, period) => {
-    const key = `${period.startTime}-${period.endTime}`;
-    if (!acc[key]) acc[key] = [];
-    acc[key].push(period);
-    return acc;
-  }, {});
-
-  const timeSlots = Object.keys(timetableByTimeSlot).sort();
 
   // Loading state
   if ((isLoading || isLoadingSchool) && !classData) {
@@ -1084,8 +1074,8 @@ export default function ClassDetailPage() {
                   </div>
                   <PermissionGate resource={PermissionResource.TIMETABLES} type={PermissionType.WRITE}>
                     <Link href={`/dashboard/school/timetables?class=${classId}`}>
-                      <Button variant="primary" size="sm" className="h-8 text-xs">
-                        Edit Timetable
+                      <Button variant="secondary" size="sm" className="h-8 text-xs">
+                        Edit timetable
                       </Button>
                     </Link>
                   </PermissionGate>
@@ -1113,78 +1103,13 @@ export default function ClassDetailPage() {
                       <Link href={`/dashboard/school/timetables?class=${classId}`}>
                         <Button variant="primary" size="sm" className="text-xs">
                           <Plus className="h-3 w-3 mr-2" />
-                          Create Timetable
+                          Start timetable
                         </Button>
                       </Link>
                     </PermissionGate>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse">
-                      <thead>
-                        <tr>
-                          <th className="p-2 text-left text-xs font-semibold text-light-text-muted dark:text-dark-text-muted border-b border-light-border dark:border-dark-border">
-                            Time
-                          </th>
-                          {DAY_SHORT.map((day, idx) => (
-                            <th key={day} className="p-2 text-center text-xs font-semibold text-light-text-muted dark:text-dark-text-muted border-b border-light-border dark:border-dark-border">
-                              {day}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {timeSlots.map((slot) => {
-                          const [start, end] = slot.split('-');
-                          return (
-                            <tr key={slot}>
-                              <td className="p-2 text-xs text-light-text-secondary dark:text-dark-text-secondary border-b border-light-border dark:border-dark-border whitespace-nowrap">
-                                {start} - {end}
-                              </td>
-                              {DAYS_OF_WEEK.map((day) => {
-                                const period = timetableByTimeSlot[slot]?.find((p) => p.dayOfWeek === day);
-                                return (
-                                  <td key={day} className="p-1 border-b border-light-border dark:border-dark-border">
-                                    {period ? (
-                                      <div className={`p-2 rounded text-xs ${period.type === 'BREAK' || period.type === 'LUNCH'
-                                        ? 'bg-gray-100 dark:bg-gray-800'
-                                        : period.type === 'ASSEMBLY'
-                                          ? 'bg-purple-50 dark:bg-purple-900/20'
-                                          : period.subjectName || period.courseName
-                                            ? 'bg-blue-50 dark:bg-blue-900/20'
-                                            : 'bg-green-50 dark:bg-green-900/20'
-                                        }`}>
-                                        {period.type === 'BREAK' ? (
-                                          <span className="text-light-text-muted dark:text-dark-text-muted">Break</span>
-                                        ) : period.type === 'LUNCH' ? (
-                                          <span className="text-light-text-muted dark:text-dark-text-muted">Lunch</span>
-                                        ) : period.type === 'ASSEMBLY' ? (
-                                          <span className="text-purple-600 dark:text-purple-400 font-medium">Assembly</span>
-                                        ) : (
-                                          <>
-                                            <p className="font-medium text-light-text-primary dark:text-dark-text-primary truncate">
-                                              {period.subjectName || period.courseName || 'Free Period'}
-                                            </p>
-                                            {period.teacherName && (
-                                              <p className="text-light-text-muted dark:text-dark-text-muted truncate">
-                                                {period.teacherName}
-                                              </p>
-                                            )}
-                                          </>
-                                        )}
-                                      </div>
-                                    ) : (
-                                      <div className="h-12" />
-                                    )}
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                  <TimetableWeekView timetable={timetable} schoolType={schoolType ?? null} />
                 )}
               </CardContent>
             </Card>

@@ -2,30 +2,21 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 import {
-  GraduationCap,
-  Mail,
-  Phone,
-  MapPin,
   User,
   Edit,
   FileText,
   Heart,
   Award,
   Loader2,
-  Calendar,
-  Send,
   Filter,
-  BookOpen,
   TrendingUp,
-  AlertCircle,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
 } from 'lucide-react';
 import {
   useGetStudentByIdQuery,
@@ -42,99 +33,10 @@ import { PermissionGate } from '@/components/permissions/PermissionGate';
 import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
 import toast from 'react-hot-toast';
 import { LoisFocus } from '@/components/ai/LoisFocus';
+import { Segmented } from '@/components/ui/Segmented';
+import { StudentHero, StudentProfileTab, StudentHealthTab } from '@/components/students/StudentProfileView';
 
 type TabType = 'profile' | 'health' | 'grades' | 'transcript';
-
-// Circular avatar component for header
-const StudentAvatar = ({
-  profileImage,
-  firstName,
-  lastName,
-  size = 'md',
-}: {
-  profileImage?: string | null;
-  firstName?: string;
-  lastName?: string;
-  size?: 'sm' | 'md' | 'lg';
-}) => {
-  const [imageError, setImageError] = useState(false);
-
-  const getInitials = (firstName?: string, lastName?: string) => {
-    const first = firstName?.[0]?.toUpperCase() || '';
-    const last = lastName?.[0]?.toUpperCase() || '';
-    return first + last || '?';
-  };
-
-  const sizeClasses = {
-    sm: 'w-10 h-10 text-xs',
-    md: 'w-12 h-12 text-sm',
-    lg: 'w-16 h-16 text-lg',
-  };
-
-  const shouldShowImage = profileImage && !imageError && profileImage.trim() !== '';
-
-  if (shouldShowImage) {
-    return (
-      <div className={`relative ${sizeClasses[size]} flex-shrink-0`}>
-        <img
-          src={profileImage!}
-          alt={`${firstName || ''} ${lastName || ''}`.trim() || 'Student'}
-          className={`${sizeClasses[size]} rounded-full object-cover border-2 border-light-border dark:border-dark-border shadow-sm`}
-          onError={() => setImageError(true)}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div className={`${sizeClasses[size]} rounded-full bg-[var(--avatar-placeholder-bg)] flex items-center justify-center text-[var(--avatar-placeholder-text)] font-semibold border-2 border-light-border dark:border-dark-border shadow-sm flex-shrink-0`}>
-      {getInitials(firstName, lastName)}
-    </div>
-  );
-};
-
-// Passport-style photo component
-const PassportPhoto = ({
-  profileImage,
-  firstName,
-  lastName,
-}: {
-  profileImage?: string | null;
-  firstName?: string;
-  lastName?: string;
-}) => {
-  const [imageError, setImageError] = useState(false);
-
-  const getInitials = (firstName?: string, lastName?: string) => {
-    const first = firstName?.[0]?.toUpperCase() || '';
-    const last = lastName?.[0]?.toUpperCase() || '';
-    return first + last || '?';
-  };
-
-  // Determine if we should show the image or fallback to initials
-  const shouldShowImage = profileImage && !imageError && profileImage.trim() !== '';
-
-  return (
-    <div className="flex justify-center">
-      <div className="relative w-48 h-60 bg-white dark:bg-gray-800 border-4 border-gray-300 dark:border-gray-600 shadow-lg overflow-hidden">
-        {shouldShowImage ? (
-          <img
-            src={profileImage!}
-            alt={`${firstName || ''} ${lastName || ''}`.trim() || 'Student photo'}
-            className="w-full h-full object-cover"
-            onError={() => setImageError(true)}
-          />
-        ) : (
-          <div className="w-full h-full bg-[var(--avatar-placeholder-bg)] flex items-center justify-center">
-            <span className="text-[var(--avatar-placeholder-text)] font-bold text-4xl">
-              {getInitials(firstName, lastName)}
-            </span>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
 
 export default function StudentDetailPage() {
   const params = useParams();
@@ -172,7 +74,7 @@ export default function StudentDetailPage() {
 
   const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
     { id: 'profile', label: 'Profile', icon: <User className="h-4 w-4" /> },
-    { id: 'health', label: 'Health Status', icon: <Heart className="h-4 w-4" /> },
+    { id: 'health', label: 'Health', icon: <Heart className="h-4 w-4" /> },
     { id: 'grades', label: 'Grades', icon: <Award className="h-4 w-4" /> },
     { id: 'transcript', label: 'Transcript', icon: <FileText className="h-4 w-4" /> },
   ];
@@ -513,380 +415,30 @@ export default function StudentDetailPage() {
             }}
           />
         )}
-        {/* Header */}
-        <FadeInUp from={{ opacity: 0, y: -20 }} to={{ opacity: 1, y: 0 }} duration={0.5} className="mb-8">
-          <BackButton fallbackUrl="/dashboard/school/students" className="mb-4" />
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              {/* Circular Avatar */}
-              <StudentAvatar
-                profileImage={student.profileImage || null}
-                firstName={student.firstName}
-                lastName={student.lastName}
-                size="lg"
-              />
-              <div>
-                <h1 className="font-bold text-light-text-primary dark:text-dark-text-primary mb-2" style={{ fontSize: 'var(--text-page-title)' }}>
-                  {student.firstName} {student.middleName ? `${student.middleName} ` : ''}{student.lastName}
-                </h1>
-                <p className="text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-page-subtitle)' }}>
-                  {student.uid} • {student.enrollment?.classLevel || 'N/A'}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {hasNotSetPassword && (
-                <PermissionGate resource={PermissionResource.STUDENTS} type={PermissionType.WRITE}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleResendPasswordReset}
-                    disabled={isResendingPasswordReset}
-                  >
-                    <Send className="h-4 w-4 mr-2" />
-                    {isResendingPasswordReset ? 'Sending...' : 'Resend Password Setup Email'}
-                  </Button>
-                </PermissionGate>
-              )}
-              <PermissionGate resource={PermissionResource.STUDENTS} type={PermissionType.WRITE}>
-                <Button variant="ghost" size="sm" onClick={() => setShowEditProfileModal(true)}>
-                  <Edit className="h-4 w-4 mr-2" />
-                  Edit Profile
-                </Button>
-              </PermissionGate>
-            </div>
-          </div>
-        </FadeInUp>
+        <BackButton fallbackUrl="/dashboard/school/students" className="mb-4" />
+        <StudentHero
+          student={student}
+          onEdit={() => setShowEditProfileModal(true)}
+          onResendSetup={hasNotSetPassword ? handleResendPasswordReset : undefined}
+          isResending={isResendingPasswordReset}
+        />
 
         {/* Tabs */}
-        <div className="mb-6 border-b border-light-border dark:border-dark-border">
-          <div className="flex space-x-1 overflow-x-auto">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors whitespace-nowrap ${activeTab === tab.id
-                    ? 'border-b-2 border-blue-600 dark:border-blue-400 text-blue-600 dark:text-blue-400'
-                    : 'text-light-text-secondary dark:text-dark-text-secondary hover:text-light-text-primary dark:hover:text-dark-text-primary'
-                  }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
-          </div>
+        <div className="my-5 overflow-x-auto">
+          <Segmented<TabType>
+            aria-label="Student sections"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={tabs.map((t) => ({ value: t.id, label: t.label, icon: t.icon }))}
+          />
         </div>
 
         {/* Tab Content */}
-        <FadeInUp from={{ opacity: 0, y: 10 }} to={{ opacity: 1, y: 0 }} duration={0.2}>
-          {activeTab === 'profile' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Main Info */}
-              <div className="lg:col-span-2">
-                {/* Combined Information Card */}
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-3">
-                      <User className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                      <CardTitle className="font-bold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-card-title)' }}>
-                        Student Information
-                      </CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-6">
-                      {/* Personal Information Section */}
-                      <div>
-                        <h3 className="font-semibold text-light-text-secondary dark:text-dark-text-secondary mb-4 uppercase tracking-wide" style={{ fontSize: 'var(--text-small)' }}>
-                          Personal Information
-                        </h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          <div>
-                            <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                              Full Name
-                            </p>
-                            <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                              {student.firstName} {student.lastName}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                              Student ID
-                            </p>
-                            <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                              {student.uid}
-                            </p>
-                          </div>
-                          {student.user?.email && (
-                            <div>
-                              <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1 flex items-center gap-2">
-                                <Mail className="h-4 w-4" />
-                                Email
-                              </p>
-                              <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                                {student.user.email}
-                              </p>
-                            </div>
-                          )}
-                          <div>
-                            <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                              Class Level
-                            </p>
-                            <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                              {student.enrollment?.classLevel || 'N/A'}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                              Date of Birth
-                            </p>
-                            <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                              {new Date(student.dateOfBirth).toLocaleDateString()}
-                            </p>
-                          </div>
-                          {student.middleName && (
-                            <div>
-                              <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                                Middle Name
-                              </p>
-                              <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                                {student.middleName}
-                              </p>
-                            </div>
-                          )}
-                          <div>
-                            <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                              Status
-                            </p>
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${!student.profileLocked
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                                  : 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400'
-                                }`}
-                            >
-                              {student.profileLocked ? 'Locked' : 'Active'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Divider */}
-                      <div className="border-t border-light-border dark:border-dark-border"></div>
-
-                      {/* Contact Information Section */}
-                      {student.enrollment && (
-                        <div>
-                          <h3 className="font-semibold text-light-text-secondary dark:text-dark-text-secondary mb-4 uppercase tracking-wide" style={{ fontSize: 'var(--text-small)' }}>
-                            Enrollment Information
-                          </h3>
-                          <div className="space-y-4">
-                            <div>
-                              <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                                Academic Year
-                              </p>
-                              <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                                {student.enrollment.academicYear}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                                School
-                              </p>
-                              <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                                {student.enrollment.school.name}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Divider */}
-                      <div className="border-t border-light-border dark:border-dark-border"></div>
-
-                      {/* Academic Records Section */}
-                      {student.enrollment && (
-                        <div>
-                          <h3 className="font-semibold text-light-text-secondary dark:text-dark-text-secondary mb-4 uppercase tracking-wide" style={{ fontSize: 'var(--text-small)' }}>
-                            Academic Records
-                          </h3>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div>
-                              <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                                Academic Year
-                              </p>
-                              <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                                {student.enrollment.academicYear}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                                Current Class
-                              </p>
-                              <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                                {student.enrollment.classLevel}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Sidebar */}
-              <div className="space-y-6">
-                {/* Passport Photo */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="font-bold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-card-title)' }}>
-                      Photo
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <PassportPhoto
-                      profileImage={student.profileImage || null}
-                      firstName={student.firstName}
-                      lastName={student.lastName}
-                    />
-                  </CardContent>
-                </Card>
-
-                {/* Additional Info */}
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-3">
-                      <Calendar className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                      <CardTitle className="font-bold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-card-title)' }}>
-                        Additional Information
-                      </CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      <div>
-                        <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                          Created At
-                        </p>
-                        <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                          {new Date(student.createdAt).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                          Last Updated
-                        </p>
-                        <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                          {new Date(student.updatedAt).toLocaleDateString()}
-                        </p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-          )}
+        <FadeInUp key={activeTab} from={{ opacity: 0, y: 8 }} to={{ opacity: 1, y: 0 }} duration={0.25}>
+          {activeTab === 'profile' && <StudentProfileTab student={student} />}
 
           {activeTab === 'health' && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="font-bold text-light-text-primary dark:text-dark-text-primary flex items-center gap-2" style={{ fontSize: 'var(--text-card-title)' }}>
-                  <Heart className="h-5 w-5" />
-                  Health Information
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {student?.healthInfo ? (
-                  <div className="space-y-6">
-                    {/* Basic Health Information */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {student.healthInfo.bloodGroup && (
-                        <div>
-                          <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                            Blood Group
-                          </p>
-                          <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                            {student.healthInfo.bloodGroup}
-                          </p>
-                        </div>
-                      )}
-                      {student.healthInfo.allergies && (
-                        <div>
-                          <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                            Allergies
-                          </p>
-                          <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                            {student.healthInfo.allergies}
-                          </p>
-                        </div>
-                      )}
-                      {student.healthInfo.medications && (
-                        <div>
-                          <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                            Medications
-                          </p>
-                          <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                            {student.healthInfo.medications}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Emergency Contact */}
-                    {(student.healthInfo.emergencyContact || student.healthInfo.emergencyContactPhone) && (
-                      <div className="border-t border-light-border dark:border-dark-border pt-6">
-                        <h3 className="text-lg font-semibold text-light-text-primary dark:text-dark-text-primary mb-4">
-                          Emergency Contact
-                        </h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          {student.healthInfo.emergencyContact && (
-                            <div>
-                              <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                                Contact Name
-                              </p>
-                              <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                                {student.healthInfo.emergencyContact}
-                              </p>
-                            </div>
-                          )}
-                          {student.healthInfo.emergencyContactPhone && (
-                            <div>
-                              <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                                Contact Phone
-                              </p>
-                              <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                                {student.healthInfo.emergencyContactPhone}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Medical Notes */}
-                    {student.healthInfo.medicalNotes && (
-                      <div className="border-t border-light-border dark:border-dark-border pt-6">
-                        <h3 className="font-semibold text-light-text-primary dark:text-dark-text-primary mb-4" style={{ fontSize: 'var(--text-card-title)' }}>
-                          Medical Notes
-                        </h3>
-                        <div className="bg-light-surface dark:bg-dark-surface rounded-lg p-4">
-                          <p className="text-sm text-light-text-primary dark:text-dark-text-primary whitespace-pre-wrap">
-                            {student.healthInfo.medicalNotes}
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="text-center py-12">
-                    <EmptyStateIcon type="person_outline" />
-                    <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                      No health information available for this student.
-                    </p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <StudentHealthTab student={student} onEdit={() => setShowEditProfileModal(true)} />
           )}
 
           {activeTab === 'grades' && (
@@ -911,52 +463,29 @@ export default function StudentDetailPage() {
                   </CardContent>
                 </Card>
               ) : grades.length === 0 ? (
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="text-center py-12">
-                      <EmptyStateIcon type="document" />
-                      <h3 className="text-lg font-semibold text-light-text-primary dark:text-dark-text-primary mb-2">
-                        No Grades Available
-                      </h3>
-                      <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                        This student doesn&apos;t have any grades recorded yet.
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
+                <section className="rounded-3xl border border-dashed border-light-border px-6 py-14 text-center dark:border-white/15">
+                  <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--agora-blue)]/10 text-[var(--agora-blue)]">
+                    <Award className="h-5 w-5" />
+                  </div>
+                  <p className="font-medium text-light-text-primary dark:text-dark-text-primary">No grades yet</p>
+                  <p className="mx-auto mt-1 max-w-sm text-sm text-light-text-muted dark:text-neutral-400">
+                    Scores appear here as teachers record tests, assignments and exams.
+                  </p>
+                </section>
               ) : (
                 <>
                   {/* Grade Type Filter */}
                   {availableGradeTypes.length > 0 && (
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="flex items-center gap-2">
-                          <Filter className="h-4 w-4 text-light-text-secondary dark:text-dark-text-secondary" />
-                          <label className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary">
-                            Assessment Type:
-                          </label>
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              variant={gradeTypeFilter === 'ALL' ? 'primary' : 'ghost'}
-                              size="sm"
-                              onClick={() => setGradeTypeFilter('ALL')}
-                            >
-                              All
-                            </Button>
-                            {availableGradeTypes.map((type) => (
-                              <Button
-                                key={type}
-                                variant={gradeTypeFilter === type ? 'primary' : 'ghost'}
-                                size="sm"
-                                onClick={() => setGradeTypeFilter(type as any)}
-                              >
-                                {type}
-                              </Button>
-                            ))}
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                    <Segmented
+                      aria-label="Assessment type"
+                      size="sm"
+                      value={gradeTypeFilter}
+                      onChange={(v) => setGradeTypeFilter(v as typeof gradeTypeFilter)}
+                      options={[
+                        { value: 'ALL', label: 'All' },
+                        ...availableGradeTypes.map((t) => ({ value: t as typeof gradeTypeFilter, label: t === 'CA' ? 'CA' : t.charAt(0) + t.slice(1).toLowerCase() })),
+                      ]}
+                    />
                   )}
 
                   {/* Hierarchical Grades Display */}
@@ -1320,6 +849,7 @@ export default function StudentDetailPage() {
               firstName: student.firstName,
               lastName: student.lastName,
               middleName: student.middleName,
+              gender: student.gender ?? null,
               phone: student.user?.phone || undefined,
               profileImage: student.profileImage || null,
               healthInfo: student.healthInfo || undefined,

@@ -7,6 +7,36 @@ import { X } from 'lucide-react';
 import { Button } from './Button';
 import { cn } from '@/lib/utils';
 
+// Escape closes only the top-most open dialog: each open one joins this stack.
+const escapeStack: Array<{ current: () => void }> = [];
+let escapeListening = false;
+function onEscape(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  const top = escapeStack[escapeStack.length - 1];
+  if (!top) return;
+  e.preventDefault();
+  top.current();
+}
+
+/** Close a dialog with Escape. Stacked dialogs close one at a time, top first. */
+export function useEscapeToClose(active: boolean, onClose: () => void) {
+  const ref = useRef(onClose);
+  ref.current = onClose;
+  useEffect(() => {
+    if (!active) return;
+    const entry = { current: () => ref.current() };
+    escapeStack.push(entry);
+    if (!escapeListening) {
+      document.addEventListener('keydown', onEscape);
+      escapeListening = true;
+    }
+    return () => {
+      const i = escapeStack.indexOf(entry);
+      if (i >= 0) escapeStack.splice(i, 1);
+    };
+  }, [active]);
+}
+
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -50,6 +80,7 @@ export function Modal({
   const panelRef = useRef<HTMLDivElement>(null);
   const [shouldRender, setShouldRender] = useState(isOpen);
   const isExitingRef = useRef(false);
+  useEscapeToClose(isOpen, onClose);
 
   useEffect(() => {
     if (isOpen) {

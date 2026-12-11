@@ -5,7 +5,14 @@ import gsap from 'gsap';
 import { GraduationCap, BookOpen, University, ChevronDown, ChevronUp, Check, Lock } from 'lucide-react';
 import { useSchoolType } from '@/hooks/useSchoolType';
 import { cn } from '@/lib/utils';
-import { useGetMySchoolQuery, useGetClassesQuery, useGetActiveSessionQuery } from '@/lib/store/api/schoolAdminApi';
+import {
+  useGetMySchoolQuery,
+  useGetClassesQuery,
+  useGetActiveSessionQuery,
+  useGetSchoolAdminDashboardQuery,
+  useGetSchoolAdminDashboardChartsQuery,
+  useGetSetupProgressQuery,
+} from '@/lib/store/api/schoolAdminApi';
 
 const typeConfig = {
   PRIMARY: {
@@ -29,7 +36,14 @@ export function SchoolTypeSwitcher({
   const { isMixed, availableTypes, currentType, setCurrentType, isLocked } = useSchoolType();
   const { data: schoolResponse } = useGetMySchoolQuery();
   const schoolId = schoolResponse?.data?.id;
-  const shouldWarmCache = Boolean(isMixed && schoolId && !isLocked);
+  // Warm the other sections' data only once someone reaches for the switcher (hover, focus or open).
+  // Doing it on every page load sent ~8 heavy requests that slowed down the page actually being viewed.
+  const [wantsSwitch, setWantsSwitch] = useState(false);
+  const shouldWarmCache = Boolean(isMixed && schoolId && !isLocked && wantsSwitch);
+  const warmProps = {
+    onPointerEnter: () => setWantsSwitch(true),
+    onFocus: () => setWantsSwitch(true),
+  };
 
   // Keep every type's class list and session in cache while the switcher is
   // mounted so switching does not wait on a cold fetch.
@@ -57,6 +71,33 @@ export function SchoolTypeSwitcher({
     { schoolId: schoolId!, schoolType: 'TERTIARY' },
     { skip: !shouldWarmCache || !availableTypes.includes('TERTIARY') },
   );
+  useGetSchoolAdminDashboardQuery('PRIMARY', {
+    skip: !shouldWarmCache || !availableTypes.includes('PRIMARY'),
+  });
+  useGetSchoolAdminDashboardQuery('SECONDARY', {
+    skip: !shouldWarmCache || !availableTypes.includes('SECONDARY'),
+  });
+  useGetSchoolAdminDashboardQuery('TERTIARY', {
+    skip: !shouldWarmCache || !availableTypes.includes('TERTIARY'),
+  });
+  useGetSchoolAdminDashboardChartsQuery('PRIMARY', {
+    skip: !shouldWarmCache || !availableTypes.includes('PRIMARY'),
+  });
+  useGetSchoolAdminDashboardChartsQuery('SECONDARY', {
+    skip: !shouldWarmCache || !availableTypes.includes('SECONDARY'),
+  });
+  useGetSchoolAdminDashboardChartsQuery('TERTIARY', {
+    skip: !shouldWarmCache || !availableTypes.includes('TERTIARY'),
+  });
+  useGetSetupProgressQuery('PRIMARY', {
+    skip: !shouldWarmCache || !availableTypes.includes('PRIMARY'),
+  });
+  useGetSetupProgressQuery('SECONDARY', {
+    skip: !shouldWarmCache || !availableTypes.includes('SECONDARY'),
+  });
+  useGetSetupProgressQuery('TERTIARY', {
+    skip: !shouldWarmCache || !availableTypes.includes('TERTIARY'),
+  });
 
   const [isExpanded, setIsExpanded] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -112,7 +153,7 @@ export function SchoolTypeSwitcher({
 
   if (variant === 'appbar') {
     return (
-      <div ref={containerRef} className="relative flex-shrink-0">
+      <div ref={containerRef} className="relative flex-shrink-0" {...warmProps}>
         <button
           type="button"
           disabled={isLocked}
@@ -230,6 +271,7 @@ export function SchoolTypeSwitcher({
 
       <div
         ref={containerRef}
+        {...warmProps}
         className="rounded-lg border border-[var(--agora-blue)]/35 overflow-hidden bg-[var(--light-card)] dark:bg-[var(--dark-surface)]"
       >
         {/* Selected row */}

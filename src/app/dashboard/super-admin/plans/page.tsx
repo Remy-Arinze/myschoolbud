@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { PlanFormModal } from '@/components/modals/PlanFormModal';
+import { PlatformFeeCard } from '@/components/bursary/PlatformFeeCard';
 import { useGetAllPlansAdminQuery, useDeletePlanAdminMutation, SubscriptionPlanDto } from '@/lib/store/api/subscriptionsApi';
 import Link from 'next/link';
 import { Plus, Edit2, Trash2, Check, X, ShieldAlert, ExternalLink } from 'lucide-react';
@@ -95,6 +96,9 @@ export default function PlansPage() {
                         Create Plan
                     </Button>
                 </FadeInUp>
+
+                {/* Schoolbud processing fee on online school-fee payments (ADR-025) */}
+                <PlatformFeeCard />
 
                 {/* Plans List */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

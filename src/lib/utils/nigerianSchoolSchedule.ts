@@ -8,6 +8,13 @@ export interface SchedulePeriod {
   endTime: string;
   type: 'LESSON' | 'BREAK' | 'ASSEMBLY' | 'LUNCH';
   label?: string;
+  /** Days it runs; left out = every working day (a shorter Friday drops its late periods). */
+  days?: string[];
+}
+
+/** Does this period of the school day happen on that day? */
+export function runsOnDay(period: { days?: string[]; startTime: string }, day: string): boolean {
+  return !period.days?.length || period.days.includes(day);
 }
 
 export interface SchoolSchedule {

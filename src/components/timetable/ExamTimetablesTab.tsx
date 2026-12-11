@@ -319,7 +319,7 @@ export function ExamTimetablesTab() {
                   <AlertCircle className="h-4 w-4" />
                   Not set —{' '}
                   <Link
-                    href="/dashboard/school/settings/session"
+                    href="/dashboard/school/calendar"
                     className="underline inline-flex items-center gap-1"
                   >
                     set exam dates <Settings className="h-3 w-3" />

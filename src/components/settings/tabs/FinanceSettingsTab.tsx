@@ -6,7 +6,6 @@ import { SettingsSection, settingsText } from '@/components/settings/SettingsSec
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
-import { Checkbox } from '@/components/ui/Checkbox';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import {
   useGetSchoolSettingsQuery,
@@ -70,14 +69,7 @@ export function FinanceSettingsTab() {
         </ul>
       </SettingsSection>
 
-      <SettingsSection title="Payment & Visibility">
-        <label className="flex items-center gap-2 mb-3">
-          <Checkbox
-            checked={(policy as { feeVisibleToStudents?: boolean }).feeVisibleToStudents === true}
-            onCheckedChange={(v) => setFinancePolicy((p) => ({ ...p, feeVisibleToStudents: !!v }))}
-          />
-          Students can view fee balances
-        </label>
+      <SettingsSection title="Payments">
         <Label>Payment methods (comma-separated)</Label>
         <Input
           defaultValue={((policy as { paymentMethods?: string[] }).paymentMethods ?? ['BANK_TRANSFER', 'PAYSTACK', 'CASH']).join(', ')}

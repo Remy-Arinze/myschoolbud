@@ -5,7 +5,7 @@ import { FloatingAiCta } from './FloatingAiCta';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/lib/store/store';
 import { usePathname } from 'next/navigation';
-import { useSubscription } from '@/hooks/useSubscription';
+import { useGetSubscriptionSummaryQuery } from '@/lib/store/api/subscriptionsApi';
 import { useLoisWorkspaceOptional } from './LoisWorkspace';
 
 const AiChatDrawer = lazy(() =>
@@ -28,7 +28,9 @@ export const GlobalAiAssistant: React.FC = () => {
   // Auth school id only — route `id` on class/student/staff pages is the entity, not the school.
   const schoolId = tenantId || user?.schoolId;
 
-  const { summary, isLoading: isLoadingSub } = useSubscription();
+  // Only the summary is needed here; the full billing hook also loads prices and the plan record.
+  const { data: summaryRes, isLoading: isLoadingSub } = useGetSubscriptionSummaryQuery(undefined, { skip: !user });
+  const summary = summaryRes?.data ?? null;
 
   const isSchoolAdmin = user?.role === 'SCHOOL_ADMIN';
   const isAuthorized =
@@ -36,7 +38,7 @@ export const GlobalAiAssistant: React.FC = () => {
     user?.role === 'SUPER_ADMIN' ||
     user?.role === 'TEACHER';
 
-  const isFullscreenLois = pathname?.includes('/plugins/agora-ai');
+  const isFullscreenLois = pathname?.startsWith('/dashboard/teacher/lois');
   const isHiddenPage = isSchoolAdmin
     ? isFullscreenLois
     : pathname?.includes('/assessments/new') ||

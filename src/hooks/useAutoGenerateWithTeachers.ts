@@ -22,6 +22,7 @@ import type {
   WorkloadStatus,
 } from '@/lib/store/api/schoolAdminApi';
 import { DEFAULT_WORKING_DAYS } from '@/lib/calendar/instructionalDays';
+import { runsOnDay } from '@/lib/utils/nigerianSchoolSchedule';
 
 // ============================================
 // TYPES
@@ -44,6 +45,8 @@ export interface SubjectWithTeachers {
   name: string;
   code?: string;
   teachers?: TeacherWithWorkload[];
+  /** Who teaches this subject in this class (Subjects, Who teaches): the default when placing it. */
+  assignedTeacherId?: string;
 }
 
 export interface GeneratedPeriodWithTeacher {
@@ -283,7 +286,7 @@ export function useAutoGenerateWithTeachers({
     if (!hasExistingTimetable) {
       schedule.periods.forEach((period) => {
         if (period.type !== 'LESSON') {
-          DAYS.forEach((day) => {
+          DAYS.filter((day) => runsOnDay(period, day)).forEach((day) => {
             result.push({
               dayOfWeek: day,
               startTime: period.startTime,
@@ -336,6 +339,7 @@ export function useAutoGenerateWithTeachers({
       const totalLessonsToday = lessonPeriods.length;
       
       lessonPeriods.forEach((period, periodIndex) => {
+        if (!runsOnDay(period, day)) return;
         if (hasSubjectAssigned(day, period.startTime, period.endTime)) {
           return;
         }

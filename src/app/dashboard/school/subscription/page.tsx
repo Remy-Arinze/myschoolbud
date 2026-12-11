@@ -9,7 +9,6 @@ import { Zap, ShieldCheck, ChevronDown, Coins } from 'lucide-react';
 
 import { useCurrentAdminPermissions } from '@/hooks/usePermissions';
 import { AiUsageHistory } from '@/components/subscriptions/AiUsageHistory';
-import { LoisOrb } from '@/components/ai/LoisOrb';
 import { cn } from '@/lib/utils';
 
 function formatSeatUse(used: number | undefined, max: number | undefined) {
@@ -235,50 +234,6 @@ export default function SubscriptionPage() {
 
           {/* Sidebar Metrics/Info */}
           <div className="space-y-6">
-            <div className={`relative overflow-hidden group p-8 rounded-3xl border border-light-border dark:border-dark-border ${tier === SubscriptionTier.FREE
-              ? 'bg-gradient-to-br from-blue-600 to-indigo-700 text-white'
-              : 'bg-light-card dark:bg-dark-surface'
-              }`}>
-              <div className="relative z-10">
-                <div className="flex items-center gap-2.5 mb-6">
-                  <LoisOrb size="sm" />
-                  <span className="font-bold tracking-widest uppercase text-[10px] opacity-70">AI Utilization</span>
-                </div>
-
-                <h3 className={`text-2xl font-black mb-4 ${tier === SubscriptionTier.FREE ? 'text-white' : 'text-light-text-primary dark:text-dark-text-primary'
-                  }`}>
-                  Scale your school with AI power
-                </h3>
-
-                <p className={`mb-8 text-sm leading-relaxed ${tier === SubscriptionTier.FREE ? 'text-blue-50/80' : 'text-light-text-secondary dark:text-dark-text-secondary'
-                  }`}>
-                  {tier === SubscriptionTier.FREE
-                    ? "Upgrade to Myschoolbud PRO to give every teacher their own AI assistant for quizzes and grading."
-                    : "You are currently unlocking thousands of teacher hours through Myschoolbud's proprietary AI engine."
-                  }
-                </p>
-
-                {tier === SubscriptionTier.FREE && (
-                  <button
-                    onClick={() => {
-                      const pricingSection = document.getElementById('pricing-plans');
-                      pricingSection?.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    className="w-full bg-white text-blue-600 py-3 rounded-xl font-bold shadow-lg hover:shadow-xl transition-all"
-                  >
-                    View Upgrade Plans
-                  </button>
-                )}
-              </div>
-
-              {tier === SubscriptionTier.FREE && (
-                <>
-                  <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-white/10 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-700"></div>
-                  <div className="absolute -left-10 -top-10 w-32 h-32 bg-indigo-400/20 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
-                </>
-              )}
-            </div>
-
             <div className="bg-light-card dark:bg-dark-surface rounded-3xl border border-light-border dark:border-dark-border p-8">
               <h4 className="font-bold text-light-text-primary dark:text-dark-text-primary mb-6 flex items-center gap-2">
                 <Coins className="w-4 h-4 text-amber-500" />

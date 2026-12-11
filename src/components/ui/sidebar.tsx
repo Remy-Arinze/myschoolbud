@@ -244,6 +244,28 @@ export const MobileSidebar = ({
   );
 };
 
+/**
+ * Each sidebar icon moves in a way that fits what it stands for, on hover.
+ * Small and quick (under half a second) so it reads as character, not noise.
+ */
+function iconGesture(icon: Element, href: string) {
+  const to = (vars: gsap.TweenVars) => gsap.fromTo(icon, { x: 0, y: 0, rotate: 0, scale: 1 }, { ...vars, overwrite: "auto" });
+  const seg = href.split("/").filter(Boolean).pop() ?? "";
+  if (/settings|profile/.test(seg)) return to({ rotate: 90, duration: 0.5, ease: "back.out(2)", clearProps: "transform" });
+  if (/timetable|session/.test(seg)) return to({ rotate: 360, duration: 0.6, ease: "power3.inOut", clearProps: "transform" });
+  if (/students|applications/.test(seg))
+    return gsap.timeline().to(icon, { y: -3, rotate: -14, duration: 0.16, ease: "power2.out" }).to(icon, { y: 0, rotate: 0, duration: 0.35, ease: "bounce.out" });
+  if (/bursary|subscription|fees|wallet/.test(seg))
+    return gsap.timeline().to(icon, { x: 2, duration: 0.1 }).to(icon, { x: -2, duration: 0.1 }).to(icon, { x: 0, duration: 0.2, ease: "back.out(3)" });
+  if (/calendar/.test(seg))
+    return gsap.timeline().to(icon, { scaleY: 0.8, y: 1, duration: 0.12 }).to(icon, { scaleY: 1, y: 0, duration: 0.35, ease: "back.out(3)" });
+  if (/staff|teachers/.test(seg))
+    return gsap.timeline().to(icon, { scale: 1.15, duration: 0.14 }).to(icon, { scale: 1, duration: 0.3, ease: "back.out(3)" });
+  if (/courses|subjects|classes/.test(seg))
+    return gsap.timeline().to(icon, { rotateY: 180, duration: 0.25, ease: "power2.in" }).to(icon, { rotateY: 360, duration: 0.25, ease: "power2.out", clearProps: "transform" });
+  return gsap.fromTo(icon, { y: 0 }, { y: -2, duration: 0.18, yoyo: true, repeat: 1, ease: "power2.out", overwrite: "auto" });
+}
+
 export const SidebarLink = ({
   link,
   className,
@@ -281,7 +303,7 @@ export const SidebarLink = ({
   const onEnter = () => {
     const el = linkRef.current;
     const icon = el?.querySelector(".sidebar-link-icon");
-    if (icon) gsap.fromTo(icon, { y: 0 }, { y: -2, duration: 0.18, yoyo: true, repeat: 1, ease: "power2.out", overwrite: "auto" });
+    if (icon && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) iconGesture(icon, link.href);
     if (collapsed && el) {
       const r = el.getBoundingClientRect();
       setTip({ top: r.top + r.height / 2, left: r.right + 12 });

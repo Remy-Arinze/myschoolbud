@@ -35,7 +35,6 @@ import {
   updatePrincipalFormSchema,
   updateTeacherFormSchema,
 } from '@/lib/validations/school-forms';
-import { getAddonsData } from '@/lib/data/mock-addons';
 import { SchoolHeader } from '@/components/schools/SchoolHeader';
 import { SchoolDetailsCard } from '@/components/schools/SchoolDetailsCard';
 import { BackButton } from '@/components/ui/BackButton';
@@ -147,9 +146,6 @@ export default function SchoolDetailPage() {
 
   // Get teachers
   const teachers = school?.teachers || [];
-
-  // Mock plugins data
-  const addons = getAddonsData(schoolId);
 
   // Handlers
   const handleVerifySchool = async () => {
@@ -710,43 +706,6 @@ export default function SchoolDetailPage() {
                 />
               ))}
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Addons Section */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <Sparkles className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-              <CardTitle className="font-bold text-gray-900 dark:text-dark-text-primary" style={{ fontSize: 'var(--text-section-title)' }}>
-                Plugins ({addons.filter((a) => a.status === 'active').length})
-              </CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {addons.length === 0 ? (
-              <p className="text-gray-500 dark:text-dark-text-secondary text-center py-4" style={{ fontSize: 'var(--text-body)' }}>
-                No plugins subscribed
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {addons.map((addon) => {
-                  const Icon = addon.icon;
-                  return (
-                    <div
-                      key={addon.id}
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg ${addon.status === 'active'
-                        ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400 border border-blue-200 dark:border-blue-800'
-                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700'
-                        }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                      <span className="font-medium" style={{ fontSize: 'var(--text-body)' }}>{addon.name}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </CardContent>
         </Card>
 

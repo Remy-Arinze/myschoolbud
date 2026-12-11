@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSelector } from 'react-redux';
+import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from 'framer-motion';
 import { Bell, ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { RootState } from '@/lib/store/store';
 import { useAuth } from '@/hooks/useAuth';
@@ -157,12 +158,21 @@ export function DashboardAppBar() {
             <Link
               href={NOTIFICATION_HREF[user.role]}
               aria-label="Notifications"
-              className="relative flex h-10 w-10 items-center justify-center rounded-full bg-black/[0.04] text-slate-600 transition-colors hover:bg-black/[0.08] dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+              className="group relative flex h-10 w-10 items-center justify-center rounded-full bg-black/[0.04] text-slate-600 transition-colors hover:bg-black/[0.08] dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
             >
-              <Bell className="h-4 w-4" />
-              {unreadCount > 0 && (
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-[var(--light-bg)] dark:ring-[var(--dark-bg)]" />
-              )}
+              <RingingBell count={unreadCount} />
+              <AnimatePresence>
+                {unreadCount > 0 && (
+                  <motion.span
+                    key="dot"
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 20 }}
+                    className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-[var(--light-bg)] dark:ring-[var(--dark-bg)]"
+                  />
+                )}
+              </AnimatePresence>
             </Link>
           )}
           <UserMenu />
@@ -172,4 +182,25 @@ export function DashboardAppBar() {
   );
 }
 
-
+/**
+ * The bell swings when a new notification lands (count goes up) and on hover.
+ * Swings from its top, like a real bell.
+ */
+function RingingBell({ count }: { count: number }) {
+  const controls = useAnimationControls();
+  const reduce = useReducedMotion();
+  const last = useRef(count);
+  const ring = useCallback(() => {
+    if (reduce) return;
+    controls.start({ rotate: [0, 16, -14, 10, -6, 3, 0], transition: { duration: 0.7, ease: 'easeInOut' } });
+  }, [controls, reduce]);
+  useEffect(() => {
+    if (count > last.current) ring();
+    last.current = count;
+  }, [count, ring]);
+  return (
+    <motion.span animate={controls} onHoverStart={ring} style={{ transformOrigin: '50% 10%' }} className="inline-flex">
+      <Bell className="h-4 w-4" />
+    </motion.span>
+  );
+}

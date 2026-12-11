@@ -1,29 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { FadeInUp } from '@/components/ui/FadeInUp';
-import {
-  Users,
-  Mail,
-  Phone,
-  BookOpen,
-  GraduationCap,
-  Edit,
-  Clock,
-  User,
-  Calendar,
-  MapPin,
-  Award,
-  Shield,
-  Loader2,
-  AlertCircle,
-  Send
-} from 'lucide-react';
+import { ChevronRight, Crown, Edit, Loader2, Mail, Phone, Send, Shield } from 'lucide-react';
 import {
   useGetStaffMemberQuery,
   useGetAdminPermissionsQuery,
@@ -41,64 +23,18 @@ import { EditTeacherProfileModal } from '@/components/modals/EditTeacherProfileM
 import { useSchoolType } from '@/hooks/useSchoolType';
 import { useTeacherSubjects } from '@/hooks/useTeacherSubjects';
 import { BackButton } from '@/components/ui/BackButton';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { EmptyStateIcon } from '@/components/ui/EmptyStateIcon';
 import toast from 'react-hot-toast';
 import { hasPrincipalAccess } from '@/lib/constants/roles';
-import {
-  PERMISSION_RESOURCE_INFO,
-  PERMISSION_TYPE_INFO,
-  resourceLabel,
-} from '@/lib/constants/permission-metadata';
+import { PERMISSION_TYPE_INFO, resourceLabel } from '@/lib/constants/permission-metadata';
+import { motion } from 'framer-motion';
+import { cn } from '@/lib/utils';
 import { LoisFocus } from '@/components/ai/LoisFocus';
 
-type TabType = 'profile' | 'permissions';
-
-// Passport-style photo component
-const PassportPhoto = ({
-  profileImage,
-  firstName,
-  lastName,
-}: {
-  profileImage?: string | null;
-  firstName?: string;
-  lastName?: string;
-}) => {
-  const [imageError, setImageError] = useState(false);
-
-  const getInitials = (firstName?: string, lastName?: string) => {
-    const first = firstName?.[0]?.toUpperCase() || '';
-    const last = lastName?.[0]?.toUpperCase() || '';
-    return first + last || '?';
-  };
-
-  return (
-    <div className="flex justify-center">
-      <div className="relative w-48 h-60 bg-white dark:bg-gray-800 border-4 border-gray-300 dark:border-gray-600 shadow-lg overflow-hidden">
-        {profileImage && !imageError ? (
-          <img
-            src={profileImage}
-            alt={`${firstName} ${lastName}`}
-            className="w-full h-full object-cover"
-            onError={() => setImageError(true)}
-          />
-        ) : (
-          <div className="w-full h-full bg-[var(--avatar-placeholder-bg)] flex items-center justify-center">
-            <span className="text-[var(--avatar-placeholder-text)] font-bold text-4xl">
-              {getInitials(firstName, lastName)}
-            </span>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
+const EASE = [0.22, 1, 0.36, 1] as const;
 
 export default function StaffDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const staffId = params.id as string;
-  const [activeTab, setActiveTab] = useState<TabType>('profile');
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
 
@@ -181,21 +117,27 @@ export default function StaffDetailPage() {
     }
   };
 
-  const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
-    { id: 'profile', label: 'Profile', icon: <User className="h-4 w-4" /> },
-    ...(isAdmin ? [{ id: 'permissions' as TabType, label: 'Permissions', icon: <Shield className="h-4 w-4" /> }] : []),
-  ];
+  const fullName = `${staff?.firstName ?? ''} ${staff?.lastName ?? ''}`.trim();
+  const roleLabel = staff?.role ? staff.role.charAt(0).toUpperCase() + staff.role.slice(1) : isAdmin ? 'Administrator' : 'Teacher';
+  const accountStatus = staff?.user?.accountStatus ?? (staff?.status === 'active' ? 'ACTIVE' : 'SHADOW');
+  const teachingCount = timetableClasses?.totalClasses ?? 0;
+  const periodsCount = timetableClasses?.totalPeriods ?? 0;
+  const loadingTeaching = isLoadingClasses || isLoadingTimetableClasses;
 
   if (isLoading) {
     return (
       <ProtectedRoute roles={['SCHOOL_ADMIN']}>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="text-center">
-            <Loader2 className="h-8 w-8 text-light-text-muted dark:text-dark-text-muted mx-auto mb-4 animate-spin" />
-            <p className="text-light-text-secondary dark:text-dark-text-secondary">
-              Loading staff details...
-            </p>
+        <div className="space-y-5" aria-busy="true">
+          <div className="h-9 w-24 animate-pulse rounded-full bg-[var(--light-card)]" />
+          <div className="flex items-center gap-5">
+            <div className="h-24 w-24 animate-pulse rounded-3xl bg-[var(--light-card)]" />
+            <div className="space-y-2">
+              <div className="h-7 w-56 animate-pulse rounded-full bg-[var(--light-card)]" />
+              <div className="h-4 w-40 animate-pulse rounded-full bg-[var(--light-card)]" />
+            </div>
           </div>
+          <div className="h-28 animate-pulse rounded-3xl bg-[var(--light-card)]" />
+          <div className="h-56 animate-pulse rounded-3xl bg-[var(--light-card)]" />
         </div>
       </ProtectedRoute>
     );
@@ -206,11 +148,8 @@ export default function StaffDetailPage() {
       <ProtectedRoute roles={['SCHOOL_ADMIN']}>
         <div className="w-full">
           <BackButton fallbackUrl="/dashboard/school/staff" className="mb-4" />
-          <div className="text-center py-12">
-            <EmptyStateIcon type="document_not_found" className="text-light-text-muted dark:text-dark-text-muted" />
-            <p className="text-light-text-secondary dark:text-dark-text-secondary">
-              Staff member not found or error loading details.
-            </p>
+          <div className="rounded-3xl border border-dashed border-[var(--light-border)] py-16 text-center text-[var(--light-text-muted)]">
+            We couldn’t find this person. They may have been removed.
           </div>
         </div>
       </ProtectedRoute>
@@ -219,558 +158,246 @@ export default function StaffDetailPage() {
 
   return (
     <ProtectedRoute roles={['SCHOOL_ADMIN']}>
-      <div className="w-full">
+      <div className="w-full space-y-6">
         {schoolId && (
           <LoisFocus
             context={{
               type: 'staff',
               schoolId,
               teacherId: isTeacher ? staffId : undefined,
-              label: `${staff.firstName} ${staff.lastName}`.trim(),
+              label: fullName,
               path: `/dashboard/school/staff/${staffId}`,
             }}
           />
         )}
-        {/* Header */}
-        <FadeInUp from={{ opacity: 0, y: -20 }} to={{ opacity: 1, y: 0 }} duration={0.5} className="mb-8">
-          <BackButton fallbackUrl="/dashboard/school/staff" className="mb-4" />
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-4xl font-bold text-light-text-primary dark:text-dark-text-primary mb-2">
-                {staff.firstName} {staff.lastName}
-              </h1>
-              <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                {staff.role || (isAdmin ? 'Administrator' : 'Teacher')} {staff.subject ? `• ${staff.subject}` : ''}
+
+        <BackButton fallbackUrl="/dashboard/school/staff" />
+
+        {/* Who they are */}
+        <motion.header
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: EASE }}
+          className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between"
+        >
+          <div className="flex items-center gap-5">
+            <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}>
+              <Portrait profileImage={staff.profileImage || null} firstName={staff.firstName} lastName={staff.lastName} />
+            </motion.div>
+            <div className="min-w-0">
+              <h1 className="truncate text-3xl font-semibold tracking-tight" style={{ fontFamily: 'var(--font-heading)' }}>{fullName}</h1>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5',
+                    isPrincipal ? 'bg-purple-50 text-purple-700' : 'bg-[var(--light-card)] text-[var(--light-text-secondary)]',
+                  )}
+                  style={{ fontSize: 'var(--text-small)' }}
+                >
+                  {isPrincipal && <Crown className="h-3 w-3" />}
+                  {roleLabel}
+                </span>
+                <StatusDot status={accountStatus} />
+                {staff.isTemporary && (
+                  <span className="rounded-full border border-[var(--light-border)] px-2.5 py-0.5 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>Temporary</span>
+                )}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-small)' }}>
+                {staff.email && (
+                  <a href={`mailto:${staff.email}`} className="inline-flex items-center gap-1.5 hover:text-[var(--agora-blue)]">
+                    <Mail className="h-3.5 w-3.5" /> {staff.email}
+                  </a>
+                )}
+                {staff.phone && (
+                  <a href={`tel:${staff.phone}`} className="inline-flex items-center gap-1.5 hover:text-[var(--agora-blue)]">
+                    <Phone className="h-3.5 w-3.5" /> {staff.phone}
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+          <PermissionGate resource={PermissionResourceHook.STAFF} type={PermissionTypeHook.WRITE}>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setShowEditProfileModal(true)}>
+                <Edit className="mr-1.5 h-4 w-4" /> Edit
+              </Button>
+            </div>
+          </PermissionGate>
+        </motion.header>
+
+        {/* Invite still open */}
+        {hasNotSetPassword && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1, duration: 0.4, ease: EASE }}
+            className="flex flex-col gap-3 rounded-2xl bg-amber-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-3 text-amber-900">
+              <Send className="mt-0.5 h-4 w-4 shrink-0" />
+              <p style={{ fontSize: 'var(--text-small)' }}>
+                <span className="font-semibold">{staff.firstName} hasn’t signed in yet.</span> The invite went to {staff.email || 'their email'}. Send it again if it got lost.
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              {hasNotSetPassword && (
-                <PermissionGate resource={PermissionResourceHook.STAFF} type={PermissionTypeHook.WRITE}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleResendPasswordReset}
-                    disabled={isResendingPasswordReset}
-                  >
-                    <Send className="h-4 w-4 mr-2" />
-                    {isResendingPasswordReset ? 'Sending...' : 'Resend Password Setup Email'}
-                  </Button>
-                </PermissionGate>
-              )}
-              {isAdmin && !isPrincipal && (
-                <PermissionGate resource={PermissionResourceHook.STAFF} type={PermissionTypeHook.ADMIN}>
-                  <Button variant="ghost" size="sm" onClick={() => setShowPermissionModal(true)}>
-                    <Shield className="h-4 w-4 mr-2" />
-                    Manage Permissions
-                  </Button>
-                </PermissionGate>
-              )}
-              <PermissionGate resource={PermissionResourceHook.STAFF} type={PermissionTypeHook.WRITE}>
-                <Button variant="ghost" size="sm" onClick={() => setShowEditProfileModal(true)}>
-                  <Edit className="h-4 w-4 mr-2" />
-                  Edit Profile
-                </Button>
-              </PermissionGate>
-            </div>
-          </div>
-        </FadeInUp>
+            <PermissionGate resource={PermissionResourceHook.STAFF} type={PermissionTypeHook.WRITE}>
+              <Button variant="outline" size="sm" onClick={handleResendPasswordReset} disabled={isResendingPasswordReset} className="shrink-0 bg-white">
+                {isResendingPasswordReset ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
+                Resend invite
+              </Button>
+            </PermissionGate>
+          </motion.div>
+        )}
 
-        {/* Tabs */}
-        <div className="mb-6 border-b border-light-border dark:border-dark-border">
-          <div className="flex space-x-1 overflow-x-auto">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors whitespace-nowrap ${activeTab === tab.id
-                    ? 'border-b-2 border-blue-600 dark:border-blue-400 text-blue-600 dark:text-blue-400'
-                    : 'text-light-text-secondary dark:text-dark-text-secondary hover:text-light-text-primary dark:hover:text-dark-text-primary'
-                  }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        {isTeacher && (
+          <>
+            {/* At a glance */}
+            <Panel delay={0.12}>
+              <div className="grid grid-cols-2 divide-[var(--light-border)] md:grid-cols-4 md:divide-x">
+                <Figure label="Teaching" value={loadingTeaching ? '–' : teachingCount} sub={teachingCount === 1 ? 'class' : 'classes'} />
+                <Figure label="Periods" value={loadingTeaching ? '–' : periodsCount} sub="a week" />
+                <Figure label="Form class" value={loadingTeaching ? '–' : teacherClasses.length} sub={teacherClasses.length === 1 ? 'class' : 'classes'} />
+                <Figure label="Can teach" value={isLoadingSubjects ? '–' : teacherSubjects?.length ?? 0} sub={(teacherSubjects?.length ?? 0) === 1 ? 'subject' : 'subjects'} />
+              </div>
+            </Panel>
 
-        {/* Tab Content */}
-        <FadeInUp from={{ opacity: 0, y: 10 }} to={{ opacity: 1, y: 0 }} duration={0.2}>
-          {activeTab === 'profile' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Main Info */}
-              <div className="lg:col-span-2 space-y-6">
-                {/* Personal Information */}
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-3">
-                      <User className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                      <CardTitle className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">
-                        Personal Information
-                      </CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                        <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                          Full Name
-                        </p>
-                        <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                          {staff.firstName} {staff.lastName}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                          Email
-                        </p>
-                        <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                          {staff.email || 'N/A'}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                          Phone
-                        </p>
-                        <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                          {staff.phone}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                          Role
-                        </p>
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${isPrincipal
-                              ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
-                              : staff.role === 'Teacher'
-                                ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                                : 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
-                            }`}
-                        >
-                          {staff.role || (isAdmin ? 'Administrator' : 'Teacher')}
-                        </span>
-                      </div>
-                      {staff.subject && (
-                        <div>
-                          <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                            Subject
-                          </p>
-                          <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                            {staff.subject}
-                          </p>
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                          Status
-                        </p>
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${staff.status === 'active'
-                              ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                              : 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400'
-                            }`}
-                        >
-                          {staff.status}
-                        </span>
-                      </div>
-                      {staff.employeeId && (
-                        <div>
-                          <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                            Employee ID
-                          </p>
-                          <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                            {staff.employeeId}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Classes Assigned (only for teachers) */}
-                {staff.type === 'teacher' && (
-                  <Card>
-                    <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <BookOpen className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                          <CardTitle className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">
-                            Classes Assigned
-                          </CardTitle>
-                        </div>
-                        {/* Show summary stats */}
-                        <div className="flex items-center gap-4 text-sm">
-                          {teacherClasses.length > 0 && (
-                            <span className="text-light-text-secondary dark:text-dark-text-secondary">
-                              <span className="font-semibold text-purple-600 dark:text-purple-400">{teacherClasses.length}</span> form class{teacherClasses.length !== 1 ? 'es' : ''}
+            {/* What they teach */}
+            <Panel delay={0.18} title="Teaching this term" hint={timetableClasses?.classes?.length ? 'From the timetable' : undefined}>
+              {loadingTeaching ? (
+                <RowsSkeleton />
+              ) : (timetableClasses?.classes?.length ?? 0) === 0 ? (
+                <Empty>
+                  Not on any timetable yet. Classes appear here once {staff.firstName} is given periods.{' '}
+                  <Link href="/dashboard/school/timetables" className="text-[var(--agora-blue)] hover:underline">Open timetables</Link>
+                </Empty>
+              ) : (
+                <ul>
+                  {timetableClasses!.classes.map((c: any, i: number) => (
+                    <li key={c.classId} className={cn(i > 0 && 'border-t border-[var(--light-border)]')}>
+                      <Link href={`/dashboard/school/courses/${c.classId}`} className="group flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-[var(--light-surface)]">
+                        <span className="w-24 shrink-0 font-medium">{c.className}</span>
+                        <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                          {c.subjects.map((s: any) => (
+                            <span key={s.subjectId} className="rounded-full bg-[var(--light-card)] px-2.5 py-0.5 text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-tiny)' }}>
+                              {s.subjectName} <span className="tabular-nums text-[var(--light-text-muted)]">· {s.periodCount}</span>
                             </span>
-                          )}
-                          {timetableClasses && timetableClasses.totalClasses > 0 && (
-                            <>
-                              <span className="text-light-text-secondary dark:text-dark-text-secondary">
-                                <span className="font-semibold text-blue-600 dark:text-blue-400">{timetableClasses.totalClasses}</span> teaching class{timetableClasses.totalClasses !== 1 ? 'es' : ''}
-                              </span>
-                              <span className="text-light-text-secondary dark:text-dark-text-secondary">
-                                <span className="font-semibold text-green-600 dark:text-green-400">{timetableClasses.totalPeriods}</span> periods/week
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      {/* Loading State */}
-                      {(isLoadingClasses || isLoadingTimetableClasses) && (
-                        <div className="flex items-center justify-center py-8">
-                          <Loader2 className="h-8 w-8 animate-spin text-blue-600 dark:text-blue-400" />
-                        </div>
-                      )}
-
-                      {/* Empty State - No classes at all */}
-                      {!isLoadingClasses && !isLoadingTimetableClasses &&
-                        teacherClasses.length === 0 &&
-                        (!timetableClasses || timetableClasses.classes.length === 0) && (
-                          <div className="text-center py-8">
-                            <EmptyStateIcon type="document" />
-                            <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                              This teacher is not assigned to any classes yet.
-                            </p>
-                            <p className="text-sm text-light-text-muted dark:text-dark-text-muted mt-2">
-                              Assign them as a form teacher, or add them to class timetables.
-                            </p>
-                          </div>
-                        )}
-
-                      <div className="space-y-6">
-                        {/* PRIMARY/TERTIARY Classes - Form Teacher/Assistant Roles */}
-                        {teacherClasses.length > 0 && (
-                          <div>
-                            <h4 className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-3 flex items-center gap-2">
-                              <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                              Form Teacher Assignments
-                            </h4>
-                            <div className="space-y-3">
-                              {teacherClasses.map((classItem: any) => {
-                                const assignment = classItem.teachers?.find(
-                                  (t: any) => t.teacherId === staffId
-                                );
-                                return (
-                                  <Link
-                                    key={classItem.id}
-                                    href={`/dashboard/school/courses/${classItem.id}`}
-                                    className="block border border-light-border dark:border-dark-border rounded-lg p-4 hover:bg-light-surface dark:hover:bg-[var(--dark-hover)] hover:border-blue-300 dark:hover:border-blue-700 transition-colors cursor-pointer"
-                                  >
-                                    <div className="flex items-start justify-between">
-                                      <div className="flex-1">
-                                        <div className="flex items-center gap-2 mb-2">
-                                          <h3 className="font-semibold text-light-text-primary dark:text-dark-text-primary">
-                                            {classItem.name}
-                                          </h3>
-                                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${classItem.type === 'TERTIARY'
-                                              ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-400'
-                                              : 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400'
-                                            }`}>
-                                            {classItem.type === 'TERTIARY' ? 'Course' : classItem.type}
-                                          </span>
-                                          {assignment?.isPrimary && (
-                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400">
-                                              Form Teacher
-                                            </span>
-                                          )}
-                                          {!assignment?.isPrimary && (
-                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
-                                              Assistant
-                                            </span>
-                                          )}
-                                        </div>
-                                        <div className="flex flex-wrap gap-4 text-sm text-light-text-secondary dark:text-dark-text-secondary">
-                                          <span>{classItem.studentsCount || 0} students</span>
-                                          {classItem.academicYear && <span>{classItem.academicYear}</span>}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </Link>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* SECONDARY Classes - Timetable-based Subject Teaching */}
-                        {timetableClasses && timetableClasses.classes.length > 0 && (
-                          <div>
-                            <h4 className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-3 flex items-center gap-2">
-                              <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                              Subject Teaching (via Timetable)
-                            </h4>
-                            <div className="space-y-3">
-                              {timetableClasses.classes.map((classAssignment: any) => (
-                                <Link
-                                  key={classAssignment.classId}
-                                  href={`/dashboard/school/courses/${classAssignment.classId}`}
-                                  className="block border border-light-border dark:border-dark-border rounded-lg p-4 hover:bg-light-surface dark:hover:bg-[var(--dark-hover)] hover:border-blue-300 dark:hover:border-blue-700 transition-colors cursor-pointer"
-                                >
-                                  <div className="flex items-start justify-between">
-                                    <div className="flex-1">
-                                      <div className="flex items-center gap-2 mb-2">
-                                        <h3 className="font-semibold text-light-text-primary dark:text-dark-text-primary">
-                                          {classAssignment.className}
-                                        </h3>
-                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-400">
-                                          SECONDARY
-                                        </span>
-                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
-                                          {classAssignment.totalPeriods} periods
-                                        </span>
-                                      </div>
-                                      <div className="flex flex-wrap gap-2 mt-2">
-                                        {classAssignment.subjects.map((subject: any) => (
-                                          <span
-                                            key={subject.subjectId}
-                                            className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
-                                          >
-                                            {subject.subjectName}
-                                            <span className="ml-1.5 text-blue-500 dark:text-blue-400">
-                                              ({subject.periodCount})
-                                            </span>
-                                          </span>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </Link>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Subjects Teacher Can Teach (for SECONDARY and PRIMARY school teachers with subject competencies) */}
-                {isTeacher && (schoolType === 'SECONDARY' || (teacherSubjects && teacherSubjects.length > 0)) && (
-                  <Card>
-                    <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <GraduationCap className="h-6 w-6 text-purple-600 dark:text-purple-400" />
-                          <CardTitle className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">
-                            Subject Competencies
-                          </CardTitle>
-                        </div>
-                        {teacherSubjects && teacherSubjects.length > 0 && (
-                          <span className="text-sm text-light-text-secondary dark:text-dark-text-secondary">
-                            <span className="font-semibold text-purple-600 dark:text-purple-400">{teacherSubjects.length}</span> subject{teacherSubjects.length !== 1 ? 's' : ''}
-                          </span>
-                        )}
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      {isLoadingSubjects ? (
-                        <div className="flex items-center justify-center py-8">
-                          <Loader2 className="h-8 w-8 animate-spin text-blue-600 dark:text-blue-400" />
-                        </div>
-                      ) : !teacherSubjects || teacherSubjects.length === 0 ? (
-                        <div className="text-center py-8">
-                          <EmptyStateIcon type="document_not_found" />
-                          <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                            No subject competencies assigned yet.
-                          </p>
-                          <p className="text-sm text-light-text-muted dark:text-dark-text-muted mt-1">
-                            Add subjects this teacher is qualified to teach on the Subjects page.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {teacherSubjects.map((subject) => (
-                            <div
-                              key={subject.id}
-                              className="border border-light-border dark:border-dark-border rounded-lg p-4 hover:bg-light-surface dark:hover:bg-[var(--dark-hover)] transition-colors"
-                            >
-                              <div className="flex items-start justify-between">
-                                <div className="flex-1">
-                                  <h3 className="font-semibold text-light-text-primary dark:text-dark-text-primary mb-2">
-                                    {subject.name}
-                                  </h3>
-                                  <div className="flex flex-wrap gap-2">
-                                    {subject.code && (
-                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300">
-                                        {subject.code}
-                                      </span>
-                                    )}
-                                    {subject.classLevelName && (
-                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
-                                        {subject.classLevelName}
-                                      </span>
-                                    )}
-                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${subject.assignedClassCount > 0
-                                        ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300'
-                                        : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-                                      }`}>
-                                      {subject.assignedClassCount > 0
-                                        ? `Teaching ${subject.assignedClassCount} class${subject.assignedClassCount !== 1 ? 'es' : ''}`
-                                        : 'Not assigned'}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
                           ))}
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                )}
-              </div>
+                        </span>
+                        <span className="shrink-0 tabular-nums text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>{c.totalPeriods} {c.totalPeriods === 1 ? 'period' : 'periods'}</span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-[var(--light-text-muted)] transition-transform group-hover:translate-x-0.5" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
 
-              {/* Sidebar */}
-              <div className="space-y-6">
-                {/* Passport Photo */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">
-                      Photo
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <PassportPhoto
-                      profileImage={staff.profileImage || null}
-                      firstName={staff.firstName}
-                      lastName={staff.lastName}
-                    />
-                  </CardContent>
-                </Card>
+            {teacherClasses.length > 0 && (
+              <Panel delay={0.22} title="Form class">
+                <ul>
+                  {teacherClasses.map((c: any, i: number) => {
+                    const a = c.teachers?.find((t: any) => t.teacherId === staffId);
+                    return (
+                      <li key={c.id} className={cn(i > 0 && 'border-t border-[var(--light-border)]')}>
+                        <Link href={`/dashboard/school/courses/${c.id}`} className="group flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-[var(--light-surface)]">
+                          <span className="flex-1 font-medium">{c.name}</span>
+                          <span className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+                            {a?.isPrimary ? 'Form teacher' : 'Assistant'} · {c.studentsCount || 0} students
+                          </span>
+                          <ChevronRight className="h-4 w-4 text-[var(--light-text-muted)] transition-transform group-hover:translate-x-0.5" />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Panel>
+            )}
 
-                {/* Additional Information */}
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-3">
-                      <Calendar className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                      <CardTitle className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">
-                        Additional Information
-                      </CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      <div>
-                        <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                          Created At
-                        </p>
-                        <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                          {new Date(staff.createdAt).toLocaleDateString()}
-                        </p>
-                      </div>
-                      {staff.isTemporary && (
-                        <div>
-                          <p className="text-sm font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1">
-                            Employment Type
-                          </p>
-                          <p className="text-sm text-light-text-primary dark:text-dark-text-primary">
-                            Temporary
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'permissions' && isAdmin && (
-            <Card>
-              <CardHeader>
-                <div className="flex items-center gap-3">
-                  <Shield className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                  <CardTitle className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">
-                    Assigned Permissions
-                  </CardTitle>
+            <Panel delay={0.26} title="Subjects they can teach">
+              {isLoadingSubjects ? (
+                <RowsSkeleton rows={1} />
+              ) : !teacherSubjects?.length ? (
+                <Empty>
+                  None yet. Add {staff.firstName} to subjects so they can be put on the timetable.{' '}
+                  <Link href="/dashboard/school/subjects" className="text-[var(--agora-blue)] hover:underline">Open subjects</Link>
+                </Empty>
+              ) : (
+                <div className="flex flex-wrap gap-2 px-5 py-4">
+                  {teacherSubjects.map((s) => (
+                    <span key={s.id} className="inline-flex items-center gap-2 rounded-full border border-[var(--light-border)] px-3 py-1" style={{ fontSize: 'var(--text-small)' }}>
+                      {s.name}
+                      {s.classLevelName && <span className="text-[var(--light-text-muted)]">{s.classLevelName}</span>}
+                      <span className={cn('h-1.5 w-1.5 rounded-full', s.assignedClassCount > 0 ? 'bg-emerald-500' : 'bg-amber-400')} title={s.assignedClassCount > 0 ? `Teaching ${s.assignedClassCount}` : 'Not on a class yet'} />
+                    </span>
+                  ))}
                 </div>
-              </CardHeader>
-              <CardContent>
-                {isPrincipal ? (
-                  <div className="text-center py-12">
-                    <EmptyStateIcon type="statistics" className="text-purple-600 dark:text-purple-400" />
-                    <p className="text-light-text-primary dark:text-dark-text-primary font-semibold mb-2">
-                      Principal - Full Access
-                    </p>
-                    <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                      Principals have full administrative access to all resources and features.
-                    </p>
-                  </div>
-                ) : isLoadingPermissions ? (
-                  <div className="flex items-center justify-center py-12">
-                    <LoadingSpinner size="md" />
-                  </div>
-                ) : isPermissionsError ? (
-                  <div className="text-center py-12">
-                    <EmptyStateIcon type="document_not_found" />
-                    <p className="text-light-text-primary dark:text-dark-text-primary font-semibold mb-2">
-                      We couldn&apos;t load this list
-                    </p>
-                    <p className="text-light-text-secondary dark:text-dark-text-secondary mb-4">
-                      This is not the same as having no access — the list just didn&apos;t load.
-                    </p>
-                    <Button variant="secondary" size="sm" onClick={() => refetchPermissions()}>
-                      Try again
-                    </Button>
-                  </div>
-                ) : permissions.length === 0 ? (
-                  <div className="text-center py-12">
-                    <EmptyStateIcon type="document_not_found" />
-                    <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                      No permissions assigned yet.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {Object.entries(
-                      permissions.reduce((acc, perm) => {
-                        if (!acc[perm.resource]) {
-                          acc[perm.resource] = [];
-                        }
-                        acc[perm.resource].push(perm);
-                        return acc;
-                      }, {} as Record<PermissionResource, typeof permissions>)
-                    ).map(([resource, resourcePerms]) => (
-                      <div key={resource} className="border border-light-border dark:border-dark-border rounded-lg p-4">
-                        <h3 className="font-semibold text-light-text-primary dark:text-dark-text-primary mb-3">
-                          {PERMISSION_RESOURCE_INFO[resource as PermissionResource]?.icon}{' '}
-                          {resourceLabel(resource)}
-                        </h3>
-                        <div className="space-y-2">
-                          {resourcePerms.map((perm) => {
-                            const typeInfo = PERMISSION_TYPE_INFO[perm.type];
-                            const TypeIcon = typeInfo?.icon;
-                            return (
-                              <div
-                                key={perm.id}
-                                className="flex items-center justify-between p-2 bg-light-surface dark:bg-dark-surface rounded"
-                              >
-                                <span className="flex items-center gap-2 text-sm text-light-text-primary dark:text-dark-text-primary">
-                                  {TypeIcon && <TypeIcon className={`h-3.5 w-3.5 ${typeInfo.text}`} />}
-                                  {typeInfo?.label ?? perm.type}
-                                </span>
-                                <span
-                                  className={`text-xs px-2 py-0.5 rounded-full ${typeInfo?.bg ?? ''} ${typeInfo?.text ?? ''}`}
-                                >
-                                  {typeInfo?.description}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
-        </FadeInUp>
+              )}
+            </Panel>
+          </>
+        )}
+
+        {isAdmin && (
+          <Panel
+            delay={0.12}
+            title="Access"
+            action={
+              !isPrincipal ? (
+                <PermissionGate resource={PermissionResourceHook.STAFF} type={PermissionTypeHook.ADMIN}>
+                  <Button variant="outline" size="sm" onClick={() => setShowPermissionModal(true)}>
+                    <Shield className="mr-1.5 h-4 w-4" /> Change access
+                  </Button>
+                </PermissionGate>
+              ) : undefined
+            }
+          >
+            {isPrincipal ? (
+              <div className="flex items-start gap-3 px-5 py-5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-purple-50 text-purple-700"><Crown className="h-4 w-4" /></span>
+                <div>
+                  <p className="font-medium">Full access</p>
+                  <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>Principal level: everything in the school, with nothing to switch on or off.</p>
+                </div>
+              </div>
+            ) : isLoadingPermissions ? (
+              <RowsSkeleton />
+            ) : isPermissionsError ? (
+              <Empty>
+                The list didn’t load. That isn’t the same as no access.{' '}
+                <button type="button" onClick={() => refetchPermissions()} className="text-[var(--agora-blue)] hover:underline">Try again</button>
+              </Empty>
+            ) : permissions.length === 0 ? (
+              <Empty>No access yet. {staff.firstName} can sign in but won’t see any school data.</Empty>
+            ) : (
+              <ul>
+                {Object.entries(
+                  permissions.reduce((acc, perm) => {
+                    (acc[perm.resource] ||= []).push(perm);
+                    return acc;
+                  }, {} as Record<PermissionResource, typeof permissions>),
+                ).map(([resource, perms], i) => (
+                  <li key={resource} className={cn('flex items-center gap-4 px-5 py-3', i > 0 && 'border-t border-[var(--light-border)]')}>
+                    <span className="flex-1 font-medium" style={{ fontSize: 'var(--text-body)' }}>{resourceLabel(resource)}</span>
+                    <span className="flex flex-wrap justify-end gap-1.5">
+                      {perms.map((p) => (
+                        <span key={p.id} className="rounded-full bg-[var(--light-card)] px-2.5 py-0.5 text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-tiny)' }}>
+                          {PERMISSION_TYPE_INFO[p.type]?.label ?? p.type}
+                        </span>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        )}
+
+        {/* The small print */}
+        <Panel delay={0.3} title="Details">
+          <dl className="grid grid-cols-1 gap-x-8 gap-y-4 px-5 py-4 sm:grid-cols-3">
+            <Detail label="Staff ID" value={staff.employeeId || '—'} />
+            <Detail label="Added" value={new Date(staff.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} />
+            <Detail label="Employment" value={staff.isTemporary ? 'Temporary' : 'Permanent'} />
+          </dl>
+        </Panel>
 
         {/* Permission Assignment Modal */}
         {showPermissionModal && isAdmin && (
@@ -810,5 +437,79 @@ export default function StaffDetailPage() {
         )}
       </div>
     </ProtectedRoute>
+  );
+}
+
+function Portrait({ profileImage, firstName, lastName }: { profileImage: string | null; firstName?: string; lastName?: string }) {
+  const [failed, setFailed] = useState(false);
+  const initials = `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase() || '?';
+  return profileImage && !failed ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={profileImage} alt="" onError={() => setFailed(true)} className="h-24 w-24 shrink-0 rounded-3xl object-cover" />
+  ) : (
+    <div className="grid h-24 w-24 shrink-0 place-items-center rounded-3xl bg-[var(--avatar-placeholder-bg)] text-2xl font-semibold text-[var(--avatar-placeholder-text)]">{initials}</div>
+  );
+}
+
+function StatusDot({ status }: { status: string }) {
+  const look =
+    status === 'ACTIVE' ? { dot: 'bg-emerald-500', text: 'Signed in' }
+    : status === 'SUSPENDED' ? { dot: 'bg-red-500', text: 'Suspended' }
+    : status === 'ARCHIVED' ? { dot: 'bg-gray-400', text: 'Archived' }
+    : { dot: 'bg-amber-400', text: 'Invite not accepted' };
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-small)' }}>
+      <span className={cn('h-1.5 w-1.5 rounded-full', look.dot)} /> {look.text}
+    </span>
+  );
+}
+
+function Panel({ title, hint, action, delay = 0, children }: { title?: string; hint?: string; action?: React.ReactNode; delay?: number; children: React.ReactNode }) {
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay, duration: 0.4, ease: EASE }}
+      className="overflow-hidden rounded-3xl border border-[var(--light-border)] bg-white"
+    >
+      {title && (
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--light-border)] px-5 py-3.5">
+          <h2 className="font-semibold" style={{ fontSize: 'var(--text-body)' }}>{title}</h2>
+          {action ?? (hint && <span className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>{hint}</span>)}
+        </div>
+      )}
+      {children}
+    </motion.section>
+  );
+}
+
+function Figure({ label, value, sub }: { label: string; value: number | string; sub: string }) {
+  return (
+    <div className="px-5 py-4">
+      <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>{label}</p>
+      <p className="mt-0.5 text-2xl font-semibold tabular-nums">{value}</p>
+      <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>{sub}</p>
+    </div>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>{label}</dt>
+      <dd className="mt-0.5" style={{ fontSize: 'var(--text-body)' }}>{value}</dd>
+    </div>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="px-5 py-5 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>{children}</p>;
+}
+
+function RowsSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="space-y-2 px-5 py-4" aria-busy="true">
+      {Array.from({ length: rows }).map((_, i) => <div key={i} className="h-8 animate-pulse rounded-xl bg-[var(--light-card)]" />)}
+    </div>
   );
 }

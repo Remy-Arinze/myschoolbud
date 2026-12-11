@@ -8,6 +8,10 @@ import { ImageUpload } from '@/components/ui/ImageUpload';
 import { useUploadStudentImageMutation, useUpdateStudentMutation } from '@/lib/store/api/schoolAdminApi';
 import toast from 'react-hot-toast';
 import { Loader2 } from 'lucide-react';
+import { Segmented } from '@/components/ui/Segmented';
+
+type GenderChoice = 'FEMALE' | 'MALE' | 'UNSET';
+const genderOf = (g?: string | null): GenderChoice => (g === 'FEMALE' || g === 'MALE' ? g : 'UNSET');
 
 interface EditStudentProfileModalProps {
   isOpen: boolean;
@@ -17,6 +21,7 @@ interface EditStudentProfileModalProps {
     firstName: string;
     lastName: string;
     middleName?: string | null;
+    gender?: string | null;
     phone?: string;
     profileImage?: string | null;
     healthInfo?: {
@@ -43,6 +48,7 @@ export function EditStudentProfileModal({
     firstName: student.firstName,
     lastName: student.lastName,
     middleName: student.middleName || '',
+    gender: genderOf(student.gender),
     phone: student.phone || '',
     profileImage: student.profileImage || null,
     bloodGroup: student.healthInfo?.bloodGroup || '',
@@ -65,6 +71,7 @@ export function EditStudentProfileModal({
         firstName: student.firstName,
         lastName: student.lastName,
         middleName: student.middleName || '',
+        gender: genderOf(student.gender),
         phone: student.phone || '',
         profileImage: student.profileImage || null,
         bloodGroup: student.healthInfo?.bloodGroup || '',
@@ -105,6 +112,7 @@ export function EditStudentProfileModal({
       if (formData.lastName !== student.lastName) updateData.lastName = formData.lastName;
       if (formData.middleName !== (student.middleName || '')) updateData.middleName = formData.middleName || null;
       if (formData.phone !== (student.phone || '')) updateData.phone = formData.phone || null;
+      if (formData.gender !== genderOf(student.gender)) updateData.gender = formData.gender === 'UNSET' ? '' : formData.gender;
       
       // Health information
       if (formData.bloodGroup !== (student.healthInfo?.bloodGroup || '')) updateData.bloodGroup = formData.bloodGroup || null;
@@ -188,6 +196,22 @@ export function EditStudentProfileModal({
             onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
             required
             disabled={isLoading}
+          />
+        </div>
+
+        <div>
+          <p className="mb-1.5 font-medium text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-body)' }}>
+            Gender
+          </p>
+          <Segmented<GenderChoice>
+            aria-label="Gender"
+            value={formData.gender}
+            onChange={(gender) => setFormData({ ...formData, gender })}
+            options={[
+              { value: 'FEMALE', label: 'Female' },
+              { value: 'MALE', label: 'Male' },
+              { value: 'UNSET', label: 'Not recorded' },
+            ]}
           />
         </div>
 

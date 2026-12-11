@@ -29,6 +29,18 @@ export function usePortal() {
   return useContext(PortalContext);
 }
 
+/** One lookup per host per page load: StrictMode re-runs and remounts share it. */
+const brandingByHost = new Map<string, Promise<any>>();
+function loadBranding(host: string) {
+  let p = brandingByHost.get(host);
+  if (!p) {
+    p = fetch(`${API}/public/portals/by-host?host=${encodeURIComponent(host)}`).then((r) => r.json());
+    p.catch(() => brandingByHost.delete(host));
+    brandingByHost.set(host, p);
+  }
+  return p;
+}
+
 export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [branding, setBranding] = useState<PortalBranding | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -56,8 +68,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
     let cancelled = false;
     setIsLoading(true);
-    fetch(`${API}/public/portals/by-host?host=${encodeURIComponent(currentHost)}`)
-      .then((r) => r.json())
+    loadBranding(currentHost)
       .then((json) => {
         if (cancelled) return;
         const data = json?.data ?? null;

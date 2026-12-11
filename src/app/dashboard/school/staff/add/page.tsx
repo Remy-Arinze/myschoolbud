@@ -33,18 +33,13 @@ import {
   AdminPermissionInput,
   RoleTemplate,
 } from '@/lib/store/api/schoolsApi';
-import { SubjectMultiSelect } from '@/components/teachers/SubjectMultiSelect';
 import { AddStaffStepper } from '@/components/staff/AddStaffStepper';
 import { AdminAccessStep } from '@/components/staff/AdminAccessStep';
 import { AdminReviewStep } from '@/components/staff/AdminReviewStep';
 import {
   useGetMySchoolQuery,
-  useGetClassArmsQuery,
-  useGetClassLevelsQuery,
-  useGetSubjectsQuery,
   useGetAllPermissionsQuery,
   useAssignPermissionsMutation,
-  useGenerateDefaultClassesMutation,
 } from '@/lib/store/api/schoolAdminApi';
 import { isSchoolOwnerRole, takenUniqueTitleMessage } from '@/lib/constants/roles';
 
@@ -221,63 +216,6 @@ export default function AddStaffPage() {
   const [uploadTeacherImage] = useUploadTeacherImageMutation();
   const [uploadAdminImage] = useUploadAdminImageMutation();
 
-  // Get subjects for all school types
-  const {
-    data: subjectsResponse,
-  } = useGetSubjectsQuery(
-    { schoolId: schoolId!, schoolType: currentType || undefined },
-    { skip: !schoolId || !currentType }
-  );
-  const subjects = subjectsResponse?.data || [];
-
-  // Get ClassArms for PRIMARY schools
-  const isPrimary = currentType === 'PRIMARY';
-  const {
-    data: classArmsResponse,
-    isLoading: isLoadingClassArms,
-    isFetching: isFetchingClassArms
-  } = useGetClassArmsQuery(
-    { schoolId: schoolId!, schoolType: 'PRIMARY' },
-    { skip: !schoolId || !isPrimary }
-  );
-  const classArms = useMemo(() => classArmsResponse?.data || [], [classArmsResponse]);
-
-  const {
-    data: classLevelsResponse,
-    isLoading: isLoadingClassLevels,
-    isFetching: isFetchingClassLevels
-  } = useGetClassLevelsQuery(
-    { schoolId: schoolId! },
-    { skip: !schoolId || !isPrimary }
-  );
-  const classLevels = useMemo(() => classLevelsResponse?.data || [], [classLevelsResponse]);
-
-  // Group ClassArms by ClassLevel
-  const classArmsByLevel = useMemo(() => {
-    return classLevels.reduce((acc, level) => {
-      acc[level.id] = classArms.filter(arm => arm.classLevelId === level.id);
-      return acc;
-    }, {} as Record<string, typeof classArms>);
-  }, [classArms, classLevels]);
-
-  const classArmsLoaded = !isLoadingClassArms && !isFetchingClassArms && !isLoadingClassLevels && !isFetchingClassLevels;
-
-  // Generate default classes mutation
-  const [generateDefaultClasses, { isLoading: isGeneratingClasses }] = useGenerateDefaultClassesMutation();
-
-  const handleGenerateClasses = async () => {
-    if (!schoolId || !currentType) return;
-    try {
-      await generateDefaultClasses({
-        schoolId,
-        schoolType: currentType,
-      }).unwrap();
-      toast.success('Default classes generated successfully! You can now assign a class to the teacher.');
-    } catch (error: any) {
-      toast.error(error?.data?.message || 'Failed to generate classes');
-    }
-  };
-
   // Get school ID from localStorage (stored during login) or fetch from API
   useEffect(() => {
     const getSchoolId = async () => {
@@ -422,9 +360,7 @@ export default function AddStaffPage() {
     try {
       addTeacherFormSchema.parse({
         ...formData,
-        subject: currentType === 'PRIMARY'
-          ? (classArms.find(a => a.id === formData.classArmId) ? `${classArms.find(a => a.id === formData.classArmId)?.classLevelName} ${classArms.find(a => a.id === formData.classArmId)?.name}` : undefined)
-          : formData.subject || undefined,
+        subject: formData.subject || undefined,
         employeeId: formData.employeeId || undefined,
       });
       return true;
@@ -604,26 +540,13 @@ export default function AddStaffPage() {
           schoolType: currentType || undefined,
         };
 
-        // Use subjectIds for all school types that have subject selection
-        if (formData.subjectIds.length > 0) {
-          teacherData.subjectIds = formData.subjectIds;
-        }
-
-        // For PRIMARY schools, also send classArmId if selected
-        if (currentType === 'PRIMARY' && formData.classArmId) {
-          teacherData.classArmId = formData.classArmId;
-          // Also set subject for display purposes (backward compatibility)
-          const selectedArm = classArms.find(arm => arm.id === formData.classArmId);
-          if (selectedArm) {
-            teacherData.subject = `${selectedArm.classLevelName} ${selectedArm.name}`;
-          }
-        }
-
         const result = await addTeacher(teacherData);
         await uploadImageIfAny('teacher', result?.data?.id);
 
-        toast.success(`Invite sent to ${formData.email.trim().toLowerCase()}`);
-        router.push('/dashboard/school/staff');
+        // The add hook already confirms it; one toast, not two.
+        // Straight on to what they teach, so nobody has to hunt for it afterwards.
+        const newId = result?.data?.id;
+        router.push(newId ? `/dashboard/school/staff?teach=${newId}` : '/dashboard/school/staff');
         return;
       }
 
@@ -716,7 +639,7 @@ export default function AddStaffPage() {
             Add New Staff
           </h1>
           <p className="text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-page-subtitle)' }}>
-            Register a new {terminology.staffSingular.toLowerCase()} in your school
+            Add a teacher or an administrator. They get an email invite to sign in.
           </p>
         </FadeInUp>
 
@@ -840,7 +763,7 @@ export default function AddStaffPage() {
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <Input
-                        label="First Name *"
+                        label="First Name"
                         name="firstName"
                         value={formData.firstName}
                         onChange={(e) => {
@@ -859,7 +782,7 @@ export default function AddStaffPage() {
                         error={errors.firstName}
                       />
                       <Input
-                        label="Last Name *"
+                        label="Last Name"
                         name="lastName"
                         value={formData.lastName}
                         onChange={(e) => {
@@ -878,7 +801,7 @@ export default function AddStaffPage() {
                         error={errors.lastName}
                       />
                       <Input
-                        label="Email *"
+                        label="Email"
                         name="email"
                         type="email"
                         value={formData.email}
@@ -893,7 +816,7 @@ export default function AddStaffPage() {
                         error={errors.email}
                       />
                       <PhoneInput
-                        label="Phone *"
+                        label="Phone"
                         value={formData.phone}
                         onChange={(e164) => {
                           setFormData({ ...formData, phone: e164 });
@@ -1041,7 +964,7 @@ export default function AddStaffPage() {
                     {staffType === 'admin' && currentType && (
                       <div className="mt-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
                         <p className="text-blue-700 dark:text-blue-300" style={{ fontSize: 'var(--text-small)' }}>
-                          📍 This admin will be added to the <strong>{currentType.charAt(0) + currentType.slice(1).toLowerCase()}</strong> school section.
+                          This admin will be added to the <strong>{currentType.charAt(0) + currentType.slice(1).toLowerCase()}</strong> school section.
                           They will only appear in the staff list when the {currentType.charAt(0) + currentType.slice(1).toLowerCase()} tab is selected.
                         </p>
                       </div>
@@ -1050,163 +973,23 @@ export default function AddStaffPage() {
                 </>
               )}
 
-              {/* Teacher-Specific Fields */}
+              {/* What they teach is set in the sheet that opens straight after this (one place, one way of saving). */}
               {isTeacher && (
-                <div className="pt-4 border-t border-light-border dark:border-dark-border">
-                  <h3 className="font-semibold text-light-text-primary dark:text-dark-text-primary mb-4" style={{ fontSize: 'var(--text-section-title)' }}>
-                    Teaching Information
-                  </h3>
-
-                  {/* For SECONDARY schools - Multi-subject selection */}
-                  {currentType === 'SECONDARY' && schoolId && (
-                    <div className="mb-4 relative">
-                      <SubjectMultiSelect
-                        schoolId={schoolId}
-                        selectedSubjectIds={formData.subjectIds}
-                        onChange={(ids) => setFormData({ ...formData, subjectIds: ids })}
-                        schoolType="SECONDARY"
-                        label="Subjects Teacher Can Teach"
-                        helperText="Optional: Select subjects this teacher is qualified to teach. They can be assigned to different classes later."
-                        error={errors.subject}
-                        disabled={isLoadingState}
-                      />
-                    </div>
-                  )}
-
-                  {/* For TERTIARY schools - Subject selection */}
-                  {currentType === 'TERTIARY' && schoolId && (
-                    <div className="mb-4 relative">
-                      <SubjectMultiSelect
-                        schoolId={schoolId}
-                        selectedSubjectIds={formData.subjectIds}
-                        onChange={(ids) => setFormData({ ...formData, subjectIds: ids })}
-                        schoolType="TERTIARY"
-                        label="Subject Teacher Can Teach"
-                        helperText="Optional: Select subject this teacher is qualified to teach."
-                        error={errors.subject}
-                        disabled={isLoadingState}
-                        maxSelections={1} // Tertiary schools typically have one subject per teacher
-                      />
-                    </div>
-                  )}
-
-                  {/* Show message if no subjects are available */}
-                  {currentType !== 'PRIMARY' && schoolId && subjects.length === 0 && (
-                    <div className="mb-4">
-                      <div className="p-4 border border-yellow-200 bg-yellow-50 dark:bg-yellow-900/10 dark:border-yellow-800 rounded-lg space-y-2">
-                        <p className="text-yellow-700 dark:text-yellow-400 text-sm font-medium">
-                          ⚠️ No subjects found for your {currentType?.toLowerCase()} school section.
-                        </p>
-                        <p className="text-yellow-600 dark:text-yellow-500 text-xs">
-                          You must generate subjects before you can assign them to teachers. You can generate standard subjects from the Subjects page.
-                        </p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => router.push('/dashboard/school/subjects')}
-                          className="mt-2"
-                        >
-                          Go to Subjects Page
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* For PRIMARY - Class Arm selection */}
-                  {currentType === 'PRIMARY' && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="space-y-1">
-                        <label className="block font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1" style={{ fontSize: 'var(--text-body)' }}>
-                          Assigned {terminology.classSingular}
-                        </label>
-                        {!classArmsLoaded ? (
-                          <div className="w-full px-4 py-2 border border-light-border dark:border-dark-border rounded-lg bg-light-card dark:bg-dark-surface">
-                            <div className="flex items-center gap-2 text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-body)' }}>
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              <span>Loading class arms...</span>
-                            </div>
-                          </div>
-                        ) : classArms.length === 0 ? (
-                          <div className="p-4 border border-yellow-200 bg-yellow-50 dark:bg-yellow-900/10 dark:border-yellow-800 rounded-lg space-y-3">
-                            <p className="text-yellow-700 dark:text-yellow-400 text-sm font-medium">
-                              ⚠️ No {terminology.classPlural.toLowerCase()} found for your {currentType?.toLowerCase()} school section.
-                            </p>
-                            <p className="text-yellow-600 dark:text-yellow-500 text-xs">
-                              You must have {terminology.classPlural.toLowerCase()} created before you can assign a {terminology.staffSingular.toLowerCase()} to one.
-                              {isSchoolOwnerRole(currentAdminRole)
-                                ? ` As a School Owner, you can generate default ${terminology.classPlural.toLowerCase()} now or create them manually in Settings.`
-                                : ` Please contact the School Owner to set up the school ${terminology.classPlural.toLowerCase()}.`}
-                            </p>
-                            {isSchoolOwnerRole(currentAdminRole) && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="border-yellow-300 hover:bg-yellow-100 dark:border-yellow-700 dark:hover:bg-yellow-900/30"
-                                onClick={handleGenerateClasses}
-                                isLoading={isGeneratingClasses}
-                              >
-                                Generate Default {terminology.classPlural}
-                              </Button>
-                            )}
-                          </div>
-                        ) : (
-                          <Select
-                            name="classArmId"
-                            value={formData.classArmId}
-                            onChange={(e) => {
-                              setFormData({ ...formData, classArmId: e.target.value });
-                              if (errors.subject) setErrors({ ...errors, subject: undefined });
-                            }}
-                            error={errors.subject}
-                            placeholder="Select Class (Optional)"
-                          >
-                            {classLevels.map((level) => {
-                              const armsForLevel = classArmsByLevel[level.id] || [];
-                              if (armsForLevel.length === 0) return null;
-                              return (
-                                <optgroup key={level.id} label={level.name}>
-                                  {armsForLevel.map((arm) => (
-                                    <option
-                                      key={arm.id}
-                                      value={arm.id}
-                                      disabled={!!arm.assignedTeacher}
-                                    >
-                                      {level.name} {arm.name}{arm.assignedTeacher ? ` — ${arm.assignedTeacher.name} (assigned)` : ''}
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              );
-                            })}
-                          </Select>
-                        )}
-                        <p className="text-light-text-muted dark:text-dark-text-muted text-xs mt-1">
-                          Optional: You can assign the teacher to a class arm now, or do it later.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Temporary staff checkbox - applies to all school types */}
-                  <div className="flex items-center gap-3 mt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-light-border pt-4 dark:border-dark-border">
+                  <p className="text-[13px] text-light-text-secondary dark:text-dark-text-secondary">
+                    {currentType === 'PRIMARY' || currentType === 'SECONDARY'
+                      ? 'Next, you will choose the classes and subjects they teach.'
+                      : 'You can choose what they teach from the staff list.'}
+                  </p>
+                  <label className="flex cursor-pointer items-center gap-2 text-[13px] text-light-text-primary dark:text-dark-text-primary">
                     <input
                       type="checkbox"
-                      id="isTemporary"
                       checked={formData.isTemporary}
-                      onChange={(e) =>
-                        setFormData({ ...formData, isTemporary: e.target.checked })
-                      }
-                      className="w-4 h-4 text-blue-600 border-light-border dark:border-dark-border rounded focus:ring-blue-500"
+                      onChange={(e) => setFormData({ ...formData, isTemporary: e.target.checked })}
+                      className="h-4 w-4 rounded accent-blue-600"
                     />
-                    <label
-                      htmlFor="isTemporary"
-                      className="text-light-text-primary dark:text-dark-text-primary cursor-pointer"
-                      style={{ fontSize: 'var(--text-body)' }}
-                    >
-                      Temporary Staff
-                    </label>
-                  </div>
+                    Temporary staff
+                  </label>
                 </div>
               )}
 

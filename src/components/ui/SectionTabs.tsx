@@ -111,7 +111,7 @@ export function SectionTabs<T extends string>({
       </>
     );
     const tabClassName = 'section-tab';
-    const tabStyle = { fontSize: 'var(--text-body)' as const };
+    const tabStyle = undefined;
 
     return (
       <Fragment key={tab.key}>
@@ -148,7 +148,7 @@ export function SectionTabs<T extends string>({
     <nav className={cn('mb-6', className)} aria-label={ariaLabel}>
       {trailing ? (
         <div className="flex items-center justify-between gap-3">
-          <div ref={listRef} className="section-tabs has-pill min-w-0 flex-1">
+          <div ref={listRef} className="section-tabs has-pill min-w-0">
             {pill}
             {tabItems}
           </div>

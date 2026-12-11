@@ -67,6 +67,11 @@ const nextConfig = {
       { source: '/dashboard/school/teachers', destination: '/dashboard/school/staff', permanent: true },
       { source: '/dashboard/school/teachers/add', destination: '/dashboard/school/staff/add', permanent: true },
       { source: '/dashboard/school/teachers/:id', destination: '/dashboard/school/staff/:id', permanent: true },
+      // Fee "pockets" became "purses" (2026-12-04), then "fee plans" (2026-12-07)
+      { source: '/dashboard/school/bursary/pockets', destination: '/dashboard/school/bursary/plans', permanent: true },
+      { source: '/dashboard/school/bursary/pockets/:path*', destination: '/dashboard/school/bursary/plans/:path*', permanent: true },
+      { source: '/dashboard/school/bursary/purses', destination: '/dashboard/school/bursary/plans', permanent: true },
+      { source: '/dashboard/school/bursary/purses/:path*', destination: '/dashboard/school/bursary/plans/:path*', permanent: true },
     ];
   },
 };

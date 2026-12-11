@@ -68,6 +68,12 @@ import { useSchoolType } from '@/hooks/useSchoolType';
 import { useRuntimePolicies } from '@/hooks/useRuntimePolicies';
 import { useAutoGenerateSubjects } from '@/hooks/useAutoGenerateSubjects';
 import { GenerateSubjectsModal } from '@/components/modals/GenerateSubjectsModal';
+import { SubjectsBoard } from '@/components/subjects/SubjectsBoard';
+import { Segmented } from '@/components/ui/Segmented';
+import { ElectivesBoard } from '@/components/subjects/ElectivesBoard';
+import { ViewToggle, usePersistedView } from '@/components/ui/ViewToggle';
+import { SubjectPlanBoard } from '@/components/subjects/SubjectPlanBoard';
+import { TeachingBoard } from '@/components/subjects/TeachingBoard';
 import { getTerminology } from '@/lib/utils/terminology';
 import { inferLevelStream, subjectOfferedInStream } from '@/lib/utils/subject-level-stream';
 import toast from 'react-hot-toast';
@@ -79,8 +85,8 @@ export default function SubjectsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLevelGroup, setSelectedLevelGroup] = useState<'all' | 'jss' | 'sss'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'standard' | 'custom'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [needsTeacherOnly, setNeedsTeacherOnly] = useState(false);
+  const [viewMode, setViewMode] = usePersistedView('subjects', 'list');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
   const [showTeacherModal, setShowTeacherModal] = useState<Subject | null>(null);
@@ -102,6 +108,19 @@ export default function SubjectsPage() {
   const { currentType } = useSchoolType();
   const terminology = getTerminology(currentType);
   const { policies } = useRuntimePolicies();
+  const planCapable = currentType === 'PRIMARY' || currentType === 'SECONDARY';
+  const viewParam = searchParams.get('view');
+  const section: 'subjects' | 'plan' | 'teachers' | 'electives' =
+    planCapable && (viewParam === 'plan' || viewParam === 'teachers') ? viewParam
+      : currentType === 'SECONDARY' && viewParam === 'electives' ? 'electives'
+      : 'subjects';
+  const setSection = (next: 'subjects' | 'plan' | 'teachers' | 'electives') => {
+    const q = new URLSearchParams(searchParams.toString());
+    if (next === 'subjects') q.delete('view');
+    else q.set('view', next);
+    const qs = q.toString();
+    router.replace(`/dashboard/school/subjects${qs ? `?${qs}` : ''}`, { scroll: false });
+  };
   const allowAgoraGenerate = policies.subjectRegistryMode !== 'CUSTOM_ONLY';
 
   // Deep-link from setup checklist: /subjects?action=add
@@ -156,12 +175,12 @@ export default function SubjectsPage() {
   const [removeTeacher, { isLoading: isRemoving }] = useRemoveTeacherFromSubjectMutation();
   const [bulkDeleteSubjects, { isLoading: isBulkDeleting }] = useBulkDeleteSubjectsMutation();
 
-  const subjects = subjectsResponse?.data || [];
+  const subjects = useMemo(() => subjectsResponse?.data ?? [], [subjectsResponse]);
   const detailSubject = useMemo(
     () => (detailSubjectId ? subjects.find((s) => s.id === detailSubjectId) ?? null : null),
     [subjects, detailSubjectId],
   );
-  const classLevels = classLevelsResponse?.data || [];
+  const classLevels = useMemo(() => classLevelsResponse?.data ?? [], [classLevelsResponse]);
   // Filter to only get teachers (type === 'teacher') from staff list
   const teachers = useMemo(() => {
     const allStaff = staffResponse?.data?.items || [];
@@ -175,47 +194,51 @@ export default function SubjectsPage() {
       }));
   }, [staffResponse]);
 
-  // Filter subjects by search query
-  const filteredSubjects = useMemo(() => {
-    let filtered = subjects;
-
-    if (selectedLevelGroup !== 'all') {
-      const target = selectedLevelGroup === 'jss' ? 'JUNIOR' : 'SENIOR';
-      filtered = filtered.filter((s) => {
-        const classLevel = classLevels.find((cl) => cl.id === s.classLevelId);
-        const inferred = inferLevelStream({
-          levelStream: s.levelStream,
-          classLevelCode: classLevel?.code,
-          classLevelName: classLevel?.name || s.classLevelName,
-          code: s.code,
-        });
-        return subjectOfferedInStream(inferred, target);
+  const levelById = useMemo(
+    () => new Map(classLevels.map((cl) => [cl.id, { code: cl.code, name: cl.name }])),
+    [classLevels],
+  );
+  const inStream = useCallback(
+    (s: Subject, group: 'jss' | 'sss') => {
+      const lv = levelById.get(s.classLevelId ?? '');
+      const inferred = inferLevelStream({
+        levelStream: s.levelStream,
+        classLevelCode: lv?.code,
+        classLevelName: lv?.name || s.classLevelName,
+        code: s.code,
       });
-    }
+      return subjectOfferedInStream(inferred, group === 'jss' ? 'JUNIOR' : 'SENIOR');
+    },
+    [levelById],
+  );
 
-    // Filter by Search
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          (s.code && s.code.toLowerCase().includes(q))
-      );
-    }
+  // Search, source and teacher filters first; the level filter last so its counts reflect the rest.
+  const preLevel = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return subjects.filter((s) => {
+      if (q && !s.name.toLowerCase().includes(q) && !(s.code && s.code.toLowerCase().includes(q))) return false;
+      if (statusFilter !== 'all' && s.isAgoraStandard !== (statusFilter === 'standard')) return false;
+      if (needsTeacherOnly && (s.teachers?.length ?? 0) > 0) return false;
+      return true;
+    });
+  }, [subjects, searchQuery, statusFilter, needsTeacherOnly]);
 
-    // Filter by Standard/Custom
-    if (statusFilter !== 'all') {
-      const isStandard = statusFilter === 'standard';
-      filtered = filtered.filter((s) => s.isAgoraStandard === isStandard);
-    }
+  const levelCounts = useMemo(
+    () => ({
+      all: preLevel.length,
+      jss: preLevel.filter((s) => inStream(s, 'jss')).length,
+      sss: preLevel.filter((s) => inStream(s, 'sss')).length,
+    }),
+    [preLevel, inStream],
+  );
 
-    // Filter by Category
-    if (categoryFilter !== 'all') {
-      filtered = filtered.filter((s) => s.category === categoryFilter);
-    }
+  const filteredSubjects = useMemo(
+    () => (selectedLevelGroup === 'all' ? preLevel : preLevel.filter((s) => inStream(s, selectedLevelGroup))),
+    [preLevel, selectedLevelGroup, inStream],
+  );
 
-    return filtered;
-  }, [subjects, searchQuery, selectedLevelGroup, statusFilter, categoryFilter, classLevels]);
+  const withoutTeacher = useMemo(() => subjects.filter((s) => (s.teachers?.length ?? 0) === 0).length, [subjects]);
+  const hasFilters = Boolean(searchQuery) || statusFilter !== 'all' || needsTeacherOnly || selectedLevelGroup !== 'all';
 
   const [bulkAssign] = useBulkAssignTeachersToClassesMutation();
 
@@ -424,7 +447,7 @@ export default function SubjectsPage() {
                 <HelpVideoButton tutorial="subjects" />
               </div>
               <p className="text-light-text-secondary dark:text-dark-text-secondary mt-1" style={{ fontSize: 'var(--text-page-subtitle)' }}>
-                Manage {currentType === 'TERTIARY' ? 'courses' : 'subjects'} for {currentType || 'your school'}
+                {currentType === 'TERTIARY' ? 'Courses' : 'Subjects'} your {currentType ? `${currentType.toLowerCase()} school` : 'school'} teaches
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -433,7 +456,7 @@ export default function SubjectsPage() {
                   <AutoGenerateButton
                     onClick={openConfirmModal}
                     isLoading={isGenerating}
-                    label="Auto-Generate"
+                    label={currentType === 'SECONDARY' ? 'From the 2025 curriculum' : 'From the library'}
                     loadingLabel="Generating..."
                   />
                 </PermissionGate>
@@ -442,7 +465,6 @@ export default function SubjectsPage() {
                 <Button
                   variant="primary"
                   onClick={() => setShowCreateModal(true)}
-                  className="shadow-lg shadow-blue-500/10"
                 >
                   <Plus className="h-4 w-4 mr-2" />
                   Add {currentType === 'TERTIARY' ? 'Course' : 'Subject'}
@@ -452,50 +474,92 @@ export default function SubjectsPage() {
           </div>
         </FadeInUp>
 
-        {/* Filters */}
-        <div className="flex flex-col md:flex-row gap-4 mb-8">
-          <div className="w-full md:w-72 md:flex-none">
-            <SearchInput
-              placeholder={`Search ${currentType === 'TERTIARY' ? 'courses' : 'subjects'}...`}
-              value={searchQuery}
-              onChange={setSearchQuery}
+        {planCapable && subjects.length > 0 && (
+          <div className="mb-6">
+            <Segmented
+              aria-label="Section"
+              value={section}
+              onChange={setSection}
+              options={[
+                { value: 'subjects', label: 'Subjects', count: subjects.length },
+                { value: 'plan', label: 'Weekly plan' },
+                { value: 'teachers', label: 'Who teaches' },
+                ...(currentType === 'SECONDARY' ? [{ value: 'electives' as const, label: 'Electives' }] : []),
+              ]}
             />
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {currentType === 'SECONDARY' && (
-            <select
-              value={selectedLevelGroup}
-              onChange={(e) => setSelectedLevelGroup(e.target.value as any)}
-              className="px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-dark-surface text-xs font-semibold"
-            >
-              <option value="all">All Levels</option>
-              <option value="jss">Junior Secondary (JSS)</option>
-              <option value="sss">Senior Secondary (SSS)</option>
-            </select>
-            )}
+        )}
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-dark-surface text-xs"
-            >
-              <option value="all">All Types</option>
-              <option value="standard">Bud library</option>
-              <option value="custom">Custom</option>
-            </select>
-
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-dark-surface text-xs"
-            >
-              <option value="all">All Categories</option>
-              <option value="CORE">Core</option>
-              <option value="ELECTIVE">Elective</option>
-              <option value="VOCATIONAL">Vocational</option>
-            </select>
+        {section === 'plan' && schoolId && planCapable ? (
+          <SubjectPlanBoard schoolId={schoolId} schoolType={currentType} />
+        ) : section === 'teachers' && schoolId && planCapable ? (
+          <TeachingBoard schoolId={schoolId} schoolType={currentType} />
+        ) : section === 'electives' && schoolId ? (
+          <ElectivesBoard schoolId={schoolId} />
+        ) : (
+        <>
+        {/* Filters */}
+        {subjects.length > 0 && (
+          <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div className="w-full lg:w-72 lg:flex-none">
+              <SearchInput
+                placeholder={`Search ${currentType === 'TERTIARY' ? 'courses' : 'subjects'}...`}
+                value={searchQuery}
+                onChange={setSearchQuery}
+              />
+            </div>
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              {currentType === 'SECONDARY' && (
+                <Segmented
+                  aria-label="Level"
+                  value={selectedLevelGroup}
+                  onChange={setSelectedLevelGroup}
+                  options={[
+                    { value: 'all', label: 'All', count: levelCounts.all },
+                    { value: 'jss', label: 'JSS', count: levelCounts.jss },
+                    { value: 'sss', label: 'SS', count: levelCounts.sss },
+                  ]}
+                />
+              )}
+              <Segmented
+                aria-label="Source"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: 'all', label: 'Everything' },
+                  { value: 'standard', label: 'Library' },
+                  { value: 'custom', label: 'Your own' },
+                ]}
+              />
+              {withoutTeacher > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={needsTeacherOnly}
+                  onClick={() => setNeedsTeacherOnly((v) => !v)}
+                  className={cn(
+                    'inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-[13px] font-medium transition-colors',
+                    needsTeacherOnly
+                      ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200'
+                      : 'border-light-border text-light-text-secondary hover:border-amber-300 hover:text-amber-800 dark:border-white/10 dark:text-neutral-300',
+                  )}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  {withoutTeacher} need{withoutTeacher === 1 ? 's' : ''} a teacher
+                </button>
+              )}
+              <div className="ml-auto flex items-center gap-2">
+                <PermissionGate resource={PermissionResource.SUBJECTS} type={PermissionType.WRITE}>
+                  {!isSelectionMode && filteredSubjects.length > 0 && (
+                    <Button variant="ghost" size="sm" onClick={() => setIsSelectionMode(true)}>
+                      Select
+                    </Button>
+                  )}
+                </PermissionGate>
+                <ViewToggle value={viewMode} onChange={setViewMode} />
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Selection Sticky Toolbar */}
         <AnimatePresence>
@@ -504,7 +568,7 @@ export default function SubjectsPage() {
               initial={{ opacity: 0, y: -20, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -20, scale: 0.95 }}
-              className="sticky top-4 z-[40] mb-6 mx-auto w-full max-w-2xl bg-white/90 dark:bg-dark-surface/90 backdrop-blur-md border-2 border-primary/20 dark:border-primary/30 rounded-3xl shadow-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4"
+              className="sticky top-4 z-[40] mb-6 mx-auto w-full max-w-2xl bg-white dark:bg-dark-surface border border-light-border dark:border-white/10 rounded-2xl px-3 py-2 flex flex-col sm:flex-row items-center justify-between gap-3"
               layout
             >
               <div className="flex items-center gap-4">
@@ -534,10 +598,10 @@ export default function SubjectsPage() {
                   variant="danger"
                   size="sm"
                   onClick={handleBulkDelete}
-                  className="rounded-2xl flex-1 sm:flex-auto shadow-lg shadow-red-500/20 active:scale-95 transition-transform"
+                  className="rounded-xl flex-1 sm:flex-auto active:scale-95 transition-transform"
                 >
                   <Trash2 className="h-4 w-4 mr-2" />
-                  Delete Selected
+                  Delete {selectedIds.length || ''}
                 </Button>
                 <Button
                   variant="ghost"
@@ -566,33 +630,19 @@ export default function SubjectsPage() {
         ) : (
           <>
             {filteredSubjects.length > 0 && (
-              <div>
-                <div className="mb-4">
-                  <p className="font-medium text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-section-title)' }}>
-                    {currentType === 'TERTIARY' ? 'Courses' : 'Subjects'}
-                  </p>
-                </div>
-                <div className={cn(
-                  'gap-4',
-                  viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3' : 'flex flex-col'
-                )}>
-                  {filteredSubjects.map((subject) => (
-                    <SubjectCard
-                      key={subject.id}
-                      subject={subject}
-                      onEdit={() => setEditingSubject(subject)}
-                      onDelete={() => handleDeleteSubject(subject.id, subject.name)}
-                      onAssignTeacher={() => setShowTeacherModal(subject)}
-                      onOpenDetail={() => setDetailSubjectId(subject.id)}
-                      isDeleting={isDeleting}
-                      currentType={currentType}
-                      isSelected={selectedIds.includes(subject.id)}
-                      isSelectionMode={isSelectionMode}
-                      onToggleSelection={() => toggleSelection(subject.id)}
-                    />
-                  ))}
-                </div>
-              </div>
+              <SubjectsBoard
+                subjects={filteredSubjects}
+                view={viewMode}
+                kind={currentType}
+                levelById={levelById}
+                selectedIds={selectedIds}
+                selectionMode={isSelectionMode}
+                onToggleSelect={toggleSelection}
+                onOpen={(s) => setDetailSubjectId(s.id)}
+                onAssign={(s) => setShowTeacherModal(s)}
+                onEdit={(s) => setEditingSubject(s)}
+                onDelete={(s) => handleDeleteSubject(s.id, s.name)}
+              />
             )}
 
             {filteredSubjects.length === 0 && (
@@ -600,14 +650,42 @@ export default function SubjectsPage() {
                 <CardContent className="py-12 text-center">
                   <EmptyStateIcon type="document" />
                   <p className="text-light-text-secondary dark:text-dark-text-secondary mb-4">
-                    {searchQuery
-                      ? `No ${currentType === 'TERTIARY' ? 'courses' : 'subjects'} found matching your search.`
+                    {hasFilters && subjects.length > 0
+                      ? `No ${currentType === 'TERTIARY' ? 'courses' : 'subjects'} match these filters.`
                       : `No ${currentType === 'TERTIARY' ? 'courses' : 'subjects'} added yet.`}
                   </p>
+                  {hasFilters && subjects.length > 0 && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setStatusFilter('all');
+                        setNeedsTeacherOnly(false);
+                        setSelectedLevelGroup('all');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
+                  {subjects.length === 0 && (
+                    <PermissionGate resource={PermissionResource.SUBJECTS} type={PermissionType.WRITE}>
+                      <p className="mx-auto mb-5 max-w-sm text-sm text-light-text-muted dark:text-dark-text-muted">
+                        Start from the 2025 national curriculum and keep what you teach, or add your own subjects one at a time. You can change anything later.
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {canAutoGenerate && allowAgoraGenerate && (
+                          <Button onClick={openConfirmModal}>Start from the curriculum</Button>
+                        )}
+                        <Button variant="outline" onClick={() => setShowCreateModal(true)}>Add a subject</Button>
+                      </div>
+                    </PermissionGate>
+                  )}
                 </CardContent>
               </Card>
             )}
           </>
+        )}
+        </>
         )}
 
         {/* Create/Edit Modal */}
@@ -716,237 +794,6 @@ export default function SubjectsPage() {
         />
       </div>
     </ProtectedRoute>
-  );
-}
-
-// Custom Hook for Long Press
-function useLongPress(onLongPress: () => void, onClick: () => void, ms = 600) {
-  const [startLongPress, setStartLongPress] = useState(false);
-  const timerRef = useRef<any>(null);
-  const hasTriggeredLongPress = useRef(false);
-
-  const start = useCallback((e: any) => {
-    e.persist?.();
-    setStartLongPress(true);
-    hasTriggeredLongPress.current = false;
-    timerRef.current = setTimeout(() => {
-      onLongPress();
-      hasTriggeredLongPress.current = true;
-    }, ms);
-  }, [onLongPress, ms]);
-
-  const stop = useCallback(() => {
-    setStartLongPress(false);
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  const handleMouseUp = useCallback(() => {
-    if (!hasTriggeredLongPress.current && startLongPress) {
-      onClick();
-    }
-    stop();
-  }, [onClick, startLongPress, stop]);
-
-  return {
-    onMouseDown: start,
-    onMouseUp: handleMouseUp,
-    onMouseLeave: stop,
-    onTouchStart: start,
-    onTouchEnd: handleMouseUp,
-  };
-}
-
-// Subject Card Component
-function SubjectCard({
-  subject,
-  onEdit,
-  onDelete,
-  onAssignTeacher,
-  onOpenDetail,
-  isDeleting,
-  currentType,
-  isSelected,
-  isSelectionMode,
-  onToggleSelection,
-}: {
-  subject: Subject;
-  onEdit: () => void;
-  onDelete: () => void;
-  onAssignTeacher: () => void;
-  onOpenDetail: () => void;
-  isDeleting: boolean;
-  currentType: 'PRIMARY' | 'SECONDARY' | 'TERTIARY' | null;
-  isSelected: boolean;
-  isSelectionMode: boolean;
-  onToggleSelection: () => void;
-}) {
-  const teacherCount = subject.teachers?.length ?? 0;
-  const teachersLabel =
-    currentType === 'PRIMARY'
-      ? teacherCount === 1
-        ? '1 teacher'
-        : `${teacherCount} teachers`
-      : currentType === 'SECONDARY'
-        ? teacherCount === 1
-          ? '1 competent teacher'
-          : `${teacherCount} competent teachers`
-        : teacherCount === 1
-          ? '1 teacher'
-          : `${teacherCount} teachers`;
-
-  const longPressProps = useLongPress(
-    () => onToggleSelection(),
-    () => {
-      if (isSelectionMode) {
-        onToggleSelection();
-      } else {
-        onOpenDetail();
-      }
-    }
-  );
-
-  return (
-    <Card
-      className={cn(
-        "hover:bg-light-surface dark:hover:bg-dark-bg hover:shadow-lg transition-all duration-300 cursor-pointer relative overflow-hidden group h-full",
-        isSelected && "ring-2 ring-primary border-primary bg-primary/5 dark:bg-primary/10",
-        isSelectionMode && "select-none"
-      )}
-      {...longPressProps}
-    >
-      {/* Selection Checkbox Overlay for Selection Mode */}
-      <AnimatePresence>
-        {(isSelectionMode || isSelected) && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.5, rotate: -20 }}
-            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            exit={{ opacity: 0, scale: 0.5, rotate: -20 }}
-            className="absolute top-4 right-4 z-20"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleSelection();
-            }}
-          >
-            {isSelected ? (
-              <div className="bg-primary text-white rounded-xl p-1.5 shadow-xl shadow-primary/30 flex items-center justify-center">
-                <Check className="h-4 w-4 stroke-[3px]" />
-              </div>
-            ) : (
-              <div className="bg-white/90 dark:bg-dark-surface/90 border-2 border-primary/20 dark:border-primary/40 rounded-xl h-7 w-7 flex items-center justify-center hover:border-primary transition-all duration-200 backdrop-blur-md" />
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <CardHeader className={cn("transition-opacity duration-200", isSelectionMode && "opacity-60")}>
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex-1 min-w-0">
-            <CardTitle style={{ fontSize: 'var(--text-card-title)' }} className="font-black tracking-tight truncate">
-              {subject.name}
-            </CardTitle>
-            {subject.code && (
-              <p className="text-light-text-muted dark:text-[#9ca3af] mt-1.5 font-medium" style={{ fontSize: 'var(--text-small)' }}>
-                {subject.code}
-              </p>
-            )}
-            {subject.classLevelName && (
-              <p className="text-light-text-muted dark:text-[#9ca3af] font-medium" style={{ fontSize: 'var(--text-small)' }}>
-                {subject.classLevelName}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2 mt-3">
-              {subject.isAgoraStandard && (
-                <p className="text-green-600 dark:text-green-400 border-green-200/50 dark:border-green-500/20 font-bold px-2 py-0 h-5 text-[10px] rounded-lg">
-                  Bud library
-                </p>
-              )}
-              {!subject.isAgoraStandard && (
-                <p className="text-amber-600 dark:text-amber-400 border-amber-200/50 dark:border-amber-500/20 font-bold px-2 py-0 h-5 text-[10px] rounded-lg">
-                  Custom
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-col items-end gap-1.5 min-w-[80px] shrink-0">
-            {subject.category && (
-              <Badge className="bg-primary/10 text-primary border-primary/20 font-black px-2 py-0.5 h-6 text-[10px] rounded-md tracking-widest uppercase">
-                {subject.category}
-              </Badge>
-            )}
-            {!isSelectionMode && (
-              <PermissionGate resource={PermissionResource.SUBJECTS} type={PermissionType.WRITE}>
-                <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                  {!subject.isAgoraStandard && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onTouchStart={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onEdit();
-                      }}
-                      className="h-8 w-8 p-0 rounded-lg hover:bg-primary/10 hover:text-primary"
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete();
-                    }}
-                    disabled={isDeleting}
-                    className="h-8 w-8 p-0 rounded-lg text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </PermissionGate>
-            )}
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className={cn("transition-opacity duration-200", isSelectionMode && "opacity-60")}>
-        <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-100 dark:border-gray-800">
-          <div className="flex items-center gap-2 min-w-0 text-light-text-secondary dark:text-dark-text-secondary">
-            <Users className="h-4 w-4 shrink-0 text-light-text-muted dark:text-dark-text-muted" />
-            <span className="truncate" style={{ fontSize: 'var(--text-small)' }}>
-              {teacherCount > 0 ? teachersLabel : currentType === 'PRIMARY' ? 'No teacher assigned' : 'No teachers assigned'}
-            </span>
-          </div>
-          <PermissionGate resource={PermissionResource.SUBJECTS} type={PermissionType.WRITE}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onMouseDown={(e) => e.stopPropagation()}
-              onTouchStart={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onAssignTeacher();
-              }}
-              className="shrink-0"
-            >
-              <Users className="h-4 w-4 mr-1" />
-              {currentType === 'PRIMARY'
-                ? teacherCount > 0
-                  ? 'Change'
-                  : 'Assign'
-                : currentType === 'SECONDARY'
-                  ? 'Add'
-                  : 'Assign'}
-            </Button>
-          </PermissionGate>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 

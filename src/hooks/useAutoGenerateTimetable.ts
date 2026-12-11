@@ -2,6 +2,7 @@ import { useMemo, useCallback } from 'react';
 import { getScheduleFromBellTemplates, type SchedulePeriod } from '@/lib/utils/nigerianSchoolSchedule';
 import type { DayOfWeek } from '@/lib/store/api/schoolAdminApi';
 import { DEFAULT_WORKING_DAYS } from '@/lib/calendar/instructionalDays';
+import { runsOnDay } from '@/lib/utils/nigerianSchoolSchedule';
 
 const FALLBACK_DAYS: DayOfWeek[] = [...DEFAULT_WORKING_DAYS];
 
@@ -164,7 +165,7 @@ export function useAutoGenerateTimetable({
       schedule.periods.forEach((period) => {
         if (period.type !== 'LESSON') {
           // Add break/lunch/assembly for all days
-          DAYS.forEach((day) => {
+          DAYS.filter((day) => runsOnDay(period, day)).forEach((day) => {
             result.push({
               dayOfWeek: day,
               startTime: period.startTime,
@@ -235,6 +236,7 @@ export function useAutoGenerateTimetable({
       const totalLessonsToday = lessonPeriods.length;
       
       lessonPeriods.forEach((period, periodIndex) => {
+        if (!runsOnDay(period, day)) return;
         // Skip if slot already has an actual subject assigned
         if (hasSubjectAssigned(day, period.startTime, period.endTime)) {
           return;

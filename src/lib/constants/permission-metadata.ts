@@ -193,13 +193,25 @@ export const PERMISSION_RESOURCE_INFO: Record<PermissionResource, PermissionReso
     description: 'Connections to outside systems.',
     icon: '🔗',
     visibility: 'inline',
-    note: 'The marketplace has no sidebar entry yet, so they will need a direct link.',
   },
   SETTINGS: {
     label: 'Settings',
     description: 'School policies, structure, and platform configuration.',
     icon: '⚙️',
     visibility: 'screen',
+  },
+  BURSARY: {
+    label: 'Bursary',
+    description: 'Fees, invoices, payments and receipts.',
+    icon: '💳',
+    visibility: 'screen',
+  },
+  CLEARANCE: {
+    label: 'Clearance',
+    description: 'Final-year and exit clearance sign-off.',
+    icon: '✅',
+    visibility: 'inline',
+    note: 'Clearance workflows are not live yet.',
   },
 };
 
@@ -229,6 +241,7 @@ export const ALL_PERMISSION_RESOURCES: PermissionResource[] = [
   PermissionResource.TRANSFERS,
   PermissionResource.INTEGRATIONS,
   PermissionResource.SETTINGS,
+  PermissionResource.BURSARY,
 ];
 
 export const ALL_PERMISSION_TYPES: PermissionType[] = [
@@ -296,6 +309,7 @@ export const PERMISSION_DOMAINS: PermissionDomain[] = [
     label: 'Administration',
     description: 'Reporting, configuration and the school account itself.',
     resources: [
+      PermissionResource.BURSARY,
       PermissionResource.ANALYTICS,
       PermissionResource.SETTINGS,
       PermissionResource.INTEGRATIONS,
@@ -325,6 +339,10 @@ export const PERMISSION_CONSEQUENCES: Partial<
   },
   [PermissionResource.GRADES]: {
     [PermissionType.WRITE]: 'Can enter and change results that appear on report cards.',
+  },
+  [PermissionResource.BURSARY]: {
+    [PermissionType.WRITE]: 'Can record payments, issue receipts and draft fees.',
+    [PermissionType.ADMIN]: 'Can publish fees to students, approve discounts and reverse payments.',
   },
 };
 

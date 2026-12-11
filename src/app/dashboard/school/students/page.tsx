@@ -1,44 +1,43 @@
 'use client';
 
+import { Segmented } from '@/components/ui/Segmented';
 import { HelpVideoButton } from '@/components/ui/HelpVideoButton';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Pagination } from '@/components/ui/Pagination';
-import { StatCard } from '@/components/dashboard/StatCard';
-import { FadeInUp } from '@/components/ui/FadeInUp';
-import { GraduationCap, Plus, FileSpreadsheet, Search, Grid3x3, List, MoreVertical, CheckCircle, Clock, Ban, Mail, Loader2, Users, ChevronDown, Link2 } from 'lucide-react';
+import { GraduationCap, Plus, FileSpreadsheet, Search, Mail, Loader2, Link2, ChevronRight } from 'lucide-react';
 import { useGetStudentsQuery, useGetMySchoolQuery, useResendPasswordResetForStudentMutation } from '@/lib/store/api/schoolAdminApi';
-import { Select } from '@/components/ui';
 import { useSchoolType } from '@/hooks/useSchoolType';
 import { StudentImportModal } from '@/components/modals/StudentImportModal';
 import { StudentAdmissionModal } from '@/components/modals/StudentAdmissionModal';
 import { ShareRegistrationLinkModal } from '@/components/modals/ShareRegistrationLinkModal';
 import { PermissionGate } from '@/components/permissions/PermissionGate';
 import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
-import { EmptyStateIcon } from '@/components/ui/EmptyStateIcon';
 import { cn } from '@/lib/utils';
+import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { LoisFocus } from '@/components/ai/LoisFocus';
+import { ViewToggle, usePersistedView } from '@/components/ui/ViewToggle';
 
-type ViewMode = 'grid' | 'list';
+const EASE = [0.22, 1, 0.36, 1] as const;
 type FilterType = 'all' | 'active' | 'pending' | 'suspended';
 
 // Avatar component for students
 const StudentAvatar = ({
   profileImage,
   firstName,
-  lastName
+  lastName,
+  size = 'md',
 }: {
   profileImage?: string | null;
   firstName?: string;
   lastName?: string;
+  size?: 'md' | 'lg';
 }) => {
+  const box = size === 'lg' ? 'h-14 w-14' : 'h-10 w-10';
   const [imageError, setImageError] = useState(false);
 
   const getInitials = (firstName?: string, lastName?: string) => {
@@ -49,11 +48,11 @@ const StudentAvatar = ({
 
   if (profileImage && !imageError) {
     return (
-      <div className="relative w-12 h-12 flex-shrink-0">
+      <div className={cn('relative flex-shrink-0', box)}>
         <img
           src={profileImage}
           alt={`${firstName} ${lastName}`}
-          className="w-12 h-12 rounded-full object-cover border-2 border-[#1a1f2e] dark:border-[#1a1f2e] shadow-sm"
+          className={cn('rounded-full object-cover', box)}
           onError={() => setImageError(true)}
         />
       </div>
@@ -61,7 +60,7 @@ const StudentAvatar = ({
   }
 
   return (
-    <div className="w-12 h-12 rounded-full bg-[var(--avatar-placeholder-bg)] flex items-center justify-center text-[var(--avatar-placeholder-text)] font-semibold border-2 border-[#1a1f2e] dark:border-[#1a1f2e] shadow-sm flex-shrink-0" style={{ fontSize: 'var(--text-body)' }}>
+    <div className={cn('grid flex-shrink-0 place-items-center rounded-full bg-[var(--avatar-placeholder-bg)] font-semibold text-[var(--avatar-placeholder-text)]', box)} style={{ fontSize: size === 'lg' ? 'var(--text-body)' : 'var(--text-small)' }}>
       {getInitials(firstName, lastName)}
     </div>
   );
@@ -70,10 +69,10 @@ const StudentAvatar = ({
 function StudentsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [view, setView] = usePersistedView('students', 'list');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [limit, setLimit] = useState(25);
   const [filter, setFilter] = useState<FilterType>('all');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showImportModal, setShowImportModal] = useState(false);
@@ -131,16 +130,13 @@ function StudentsPageContent() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const { data: studentsResponse, isLoading, error } = useGetStudentsQuery(
-    { schoolId: schoolId!, page, limit, schoolType: currentType || undefined },
+  const { data: studentsResponse, isLoading, isFetching, error } = useGetStudentsQuery(
+    { schoolId: schoolId!, page, limit, schoolType: currentType || undefined, search: debouncedSearch.trim() || undefined, status: filter === 'all' ? undefined : filter },
     { skip: !schoolId }
   );
   const students = studentsResponse?.data?.items || [];
   const pagination = studentsResponse?.data;
 
-  // Calculate pagination helpers
-  const hasNext = pagination ? pagination.page < pagination.totalPages : false;
-  const hasPrev = pagination ? pagination.page > 1 : false;
 
   // Calculate stats
   const stats = useMemo(() => {
@@ -152,36 +148,18 @@ function StudentsPageContent() {
     const pending = counts?.SHADOW ?? onPage('SHADOW');
     const suspended = counts?.SUSPENDED ?? onPage('SUSPENDED');
 
-    return { total, active, pending, suspended };
-  }, [students, pagination]);
+    // With a status tab picked the server total is that tab's; "All" is the sum of the tabs.
+    return { total: filter === 'all' ? total : active + pending + suspended, active, pending, suspended };
+  }, [students, pagination, filter]);
 
   // Filter students by status and search
   const filteredStudents = useMemo(() => {
     let filtered = students;
 
-    // Apply status filter
-    if (filter !== 'all') {
-      filtered = filtered.filter(s => {
-        if (filter === 'active') return s.user?.accountStatus === 'ACTIVE';
-        if (filter === 'pending') return s.user?.accountStatus === 'SHADOW';
-        if (filter === 'suspended') return s.user?.accountStatus === 'SUSPENDED';
-        return true;
-      });
-    }
-
-    // Apply search filter
-    if (debouncedSearch) {
-      const query = debouncedSearch.toLowerCase();
-      filtered = filtered.filter(
-        (student) =>
-          student.firstName.toLowerCase().includes(query) ||
-          student.lastName.toLowerCase().includes(query) ||
-          student.uid.toLowerCase().includes(query)
-      );
-    }
+    // Status and search both run on the server, across every page.
 
     return filtered;
-  }, [students, filter, debouncedSearch]);
+  }, [students]);
 
   // Handle resend invitation
   const handleResendInvitation = async (studentId: string, studentName: string, e: React.MouseEvent) => {
@@ -199,54 +177,16 @@ function StudentsPageContent() {
     }
   };
 
-  // Get status badge config
-  const getStatusBadge = (accountStatus: string | undefined) => {
-    switch (accountStatus) {
-      case 'ACTIVE':
-        return {
-          icon: CheckCircle,
-          label: 'Active',
-          className: 'bg-green-500/20 text-green-400',
-        };
-      case 'SHADOW':
-        return {
-          icon: Clock,
-          label: 'Pending',
-          className: 'bg-amber-500/20 text-amber-400',
-        };
-      case 'SUSPENDED':
-        return {
-          icon: Ban,
-          label: 'Suspended',
-          className: 'bg-red-500/20 text-red-400',
-        };
-      case 'ARCHIVED':
-        return {
-          icon: Ban,
-          label: 'Archived',
-          className: 'bg-gray-500/20 text-gray-400',
-        };
-      default:
-        return {
-          icon: CheckCircle,
-          label: 'Active',
-          className: 'bg-green-500/20 text-green-400',
-        };
-    }
-  };
+  const STATUS_TABS: { id: FilterType; label: string; count: number }[] = [
+    { id: 'all', label: 'All', count: stats.total },
+    { id: 'active', label: 'Active', count: stats.active },
+    { id: 'pending', label: 'Not set up', count: stats.pending },
+    ...(stats.suspended > 0 ? [{ id: 'suspended' as FilterType, label: 'Suspended', count: stats.suspended }] : []),
+  ];
 
-  if ((isLoading || isLoadingSchool) && !students.length) {
-    return (
-      <ProtectedRoute roles={['SCHOOL_ADMIN']}>
-        <div className="w-full flex flex-col items-center justify-center min-h-[400px]">
-          <Loader2 className="h-10 w-10 animate-spin text-blue-600 mb-4" />
-          <p className="text-light-text-secondary dark:text-dark-text-secondary font-medium animate-pulse">
-            Loading students...
-          </p>
-        </div>
-      </ProtectedRoute>
-    );
-  }
+  const nothingYet = !isLoading && !!pagination && stats.total === 0 && !debouncedSearch;
+  const fullName = (s: { firstName: string; middleName?: string | null; lastName: string }) =>
+    `${s.firstName} ${s.middleName ? `${s.middleName} ` : ''}${s.lastName}`;
 
   if (error) {
     const errorMessage = error && 'status' in error
@@ -255,10 +195,8 @@ function StudentsPageContent() {
 
     return (
       <ProtectedRoute roles={['SCHOOL_ADMIN']}>
-        <div className="w-full">
-          <div className="text-center py-12">
-            <p className="text-red-600 dark:text-red-400">{errorMessage}</p>
-          </div>
+        <div className="w-full py-12 text-center">
+          <p className="text-red-600 dark:text-red-400">{errorMessage}</p>
         </div>
       </ProtectedRoute>
     );
@@ -277,303 +215,247 @@ function StudentsPageContent() {
             }}
           />
         )}
-        {/* Header Section */}
-        <FadeInUp from={{ opacity: 0, y: -20 }} to={{ opacity: 1, y: 0 }} duration={0.5} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+
+        {/* Header */}
+        <motion.header
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: EASE }}
+          className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+        >
           <div>
-            <div className="mb-2 flex items-center gap-2">
-              <h1 className="font-bold text-light-text-primary dark:text-white" style={{ fontSize: 'var(--text-page-title)' }}>
-                Students
-              </h1>
+            <div className="flex items-center gap-3">
+              <h1 className="text-3xl font-semibold tracking-tight" style={{ fontFamily: 'var(--font-heading)' }}>Students</h1>
               <HelpVideoButton tutorial="students" />
             </div>
-            <p className="text-light-text-secondary dark:text-[#9ca3af]" style={{ fontSize: 'var(--text-page-subtitle)' }}>
-              Manage all students in your school
+            <p className="mt-1 flex items-center gap-2 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+              {!pagination ? 'Everyone enrolled this term' : debouncedSearch ? `${stats.total.toLocaleString()} ${stats.total === 1 ? 'match' : 'matches'}` : `${stats.total.toLocaleString()} ${stats.total === 1 ? 'student' : 'students'} this term`}
+              {isFetching && !isLoading && !debouncedSearch && (
+                <span className="inline-flex items-center gap-1 text-[var(--agora-blue)]" style={{ fontSize: 'var(--text-small)' }} aria-live="polite">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Updating
+                </span>
+              )}
             </p>
           </div>
-          <PermissionGate resource={PermissionResource.STUDENTS} type={PermissionType.WRITE}>
-            <div className="flex items-center gap-3">
-              <Button variant="primary" size="sm" onClick={() => setShowAdmissionModal(true)}>
-                <Plus className="h-4 w-4 mr-2" />
-                Add Student
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => setShowImportModal(true)}>
-                <FileSpreadsheet className="h-4 w-4 mr-2" />
-                Import CSV
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => setShowRegistrationLinkModal(true)}
-                className="h-9 w-9"
-                disabled={!schoolId}
-                aria-label="Copy registration link"
-                title="Copy registration link"
-              >
-                <Link2 className="h-4 w-4" />
-              </Button>
-            </div>
-          </PermissionGate>
-        </FadeInUp>
-
-        {/* Stats Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
-          <StatCard
-            compact
-            title="Total Students"
-            value={stats.total}
-            icon={
-              <GraduationCap className="text-blue-600 dark:text-blue-400" style={{ width: 'var(--stat-icon-size)', height: 'var(--stat-icon-size)' }} />
-            }
-          />
-          <StatCard
-            compact
-            title="Active Students"
-            value={stats.active}
-            change="+18%"
-            changeType="positive"
-            icon={
-              <CheckCircle className="text-green-600 dark:text-green-400" style={{ width: 'var(--stat-icon-size)', height: 'var(--stat-icon-size)' }} />
-            }
-          />
-          <StatCard
-            compact
-            title="Pending Students"
-            value={stats.pending}
-            icon={
-              <Clock className="text-amber-600 dark:text-amber-400" style={{ width: 'var(--stat-icon-size)', height: 'var(--stat-icon-size)' }} />
-            }
-          />
-          <StatCard
-            compact
-            title="Suspended Students"
-            value={stats.suspended}
-            icon={
-              <Ban className="text-red-600 dark:text-red-400" style={{ width: 'var(--stat-icon-size)', height: 'var(--stat-icon-size)' }} />
-            }
-          />
-        </div>
-
-        {/* Search and Filter Section */}
-        <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-light-text-secondary dark:text-[#9ca3af]" />
-              <Input
-                type="text"
-                placeholder="Search students by name or student ID..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-light-card dark:bg-[#151a23] border-light-border dark:border-[#1a1f2e] text-light-text-primary dark:text-white placeholder:text-light-text-muted dark:placeholder:text-[#6b7280]"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            {/* Filter Pills - Desktop */}
-            <div className="hidden md:flex items-center gap-2">
-              {(['all', 'active', 'pending', 'suspended'] as FilterType[]).map((filterType) => (
+          {!nothingYet && (
+            <PermissionGate resource={PermissionResource.STUDENTS} type={PermissionType.WRITE}>
+              <div className="flex items-center gap-2">
                 <Button
-                  key={filterType}
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setFilter(filterType);
-                    setPage(1);
-                  }}
-                  className={cn(
-                    'capitalize px-3 py-1 text-[var(--text-small)]',
-                    filter === filterType
-                      ? 'bg-[#2490FD] dark:bg-[#2490FD] text-white'
-                      : 'bg-light-surface dark:bg-[#151a23] text-light-text-secondary dark:text-[#9ca3af] hover:bg-light-hover dark:hover:bg-[#1f2937]'
-                  )}
+                  onClick={() => setShowRegistrationLinkModal(true)}
+                  disabled={!schoolId}
+                  title="Share the online application link"
                 >
-                  {filterType}
+                  <Link2 className="mr-2 h-4 w-4" /> Application link
                 </Button>
-              ))}
-            </div>
-
-            {/* Filter Dropdown - Mobile */}
-            <div className="md:hidden">
-              <Select
-                value={filter}
-                onChange={(e) => {
-                  setFilter(e.target.value as FilterType);
-                  setPage(1);
-                }}
-                className="h-9 px-2.5 py-1 text-[var(--text-small)] w-28"
-                wrapperClassName="w-auto"
-                hideChevron={false}
-              >
-                <option value="all">All</option>
-                <option value="active">Active</option>
-                <option value="pending">Pending</option>
-                <option value="suspended">Suspended</option>
-              </Select>
-            </div>
-
-            {/* View Toggle */}
-            <div className="flex items-center gap-1 bg-light-surface dark:bg-[#151a23] border border-light-border dark:border-[#1a1f2e] rounded-lg p-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setViewMode('grid')}
-                className={cn(
-                  'h-8 w-8 p-0',
-                  viewMode === 'grid'
-                    ? 'bg-[#2490FD] dark:bg-[#2490FD] text-white'
-                    : 'text-light-text-secondary dark:text-[#9ca3af] hover:text-light-text-primary dark:hover:text-white'
-                )}
-              >
-                <Grid3x3 className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setViewMode('list')}
-                className={cn(
-                  'h-8 w-8 p-0',
-                  viewMode === 'list'
-                    ? 'bg-[#2490FD] dark:bg-[#2490FD] text-white'
-                    : 'text-light-text-secondary dark:text-[#9ca3af] hover:text-light-text-primary dark:hover:text-white'
-                )}
-              >
-                <List className="h-4 w-4" />
-              </Button>
-            </div>
-
-            {/* Total Count */}
-            <span className="text-light-text-secondary dark:text-[#9ca3af]" style={{ fontSize: 'var(--text-body)' }}>
-              {pagination?.total || 0}
-            </span>
-          </div>
-        </div>
-
-        {/* Students Grid/List */}
-        <div>
-          <p className="font-medium text-light-text-secondary dark:text-dark-text-secondary mb-4" style={{ fontSize: 'var(--text-section-title)' }}>
-            All Students
-          </p>
-
-          {filteredStudents.length === 0 ? (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <EmptyStateIcon type="person_outline" />
-                <p className="text-light-text-secondary dark:text-[#9ca3af]">
-                  No students found. Click &quot;Add Student&quot; to add one.
-                </p>
-              </CardContent>
-            </Card>
-          ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredStudents.map((student) => {
-
-                const statusConfig = getStatusBadge(student.user?.accountStatus);
-                const StatusIcon = statusConfig.icon;
-
-                return (
-                  <FadeInUp key={student.id} from={{ opacity: 0, y: 20 }} to={{ opacity: 1, y: 0 }} duration={0.5}>
-                    <Card
-                      className="cursor-pointer hover:bg-light-surface dark:hover:bg-dark-bg hover:shadow-lg transition-all h-full flex flex-col"
-                      onClick={() => router.push(`/dashboard/school/students/${student.id}`)}
-                    >
-                      <CardContent className="p-4 flex-1 flex flex-col" style={{ padding: 'var(--card-padding)' }}>
-                        <div className="flex items-start justify-between mb-4">
-                          <div className="flex items-center gap-3 flex-1">
-                            <StudentAvatar
-                              profileImage={student.profileImage}
-                              firstName={student.firstName}
-                              lastName={student.lastName}
-                            />
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-1">
-                                <h3 className="font-semibold text-light-text-primary dark:text-white" style={{ fontSize: 'var(--text-card-title)' }}>
-                                  {student.firstName} {student.middleName ? `${student.middleName} ` : ''}{student.lastName}
-                                </h3>
-                                <span className={cn('px-2.5 py-0.5 rounded-full font-medium', statusConfig.className)} style={{ fontSize: 'var(--text-small)' }}>
-                                  <StatusIcon className="h-3 w-3 inline mr-1" />
-                                  {statusConfig.label}
-                                </span>
-                              </div>
-                              <p className="text-light-text-secondary dark:text-[#9ca3af]" style={{ fontSize: 'var(--text-body)' }}>
-                                {student.uid}
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                            }}
-                            className="text-light-text-secondary dark:text-[#9ca3af] hover:text-light-text-primary dark:hover:text-white p-1"
-                          >
-                            <MoreVertical className="h-5 w-5" />
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-4 text-light-text-secondary dark:text-[#9ca3af] mt-auto" style={{ fontSize: 'var(--text-body)' }}>
-                          <div className="flex items-center gap-1">
-                            <span>{student.enrollment?.classLevel || 'N/A'}</span>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </FadeInUp>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredStudents.map((student) => {
-                const statusConfig = getStatusBadge(student.user?.accountStatus);
-                const StatusIcon = statusConfig.icon;
-
-                return (
-                  <FadeInUp key={student.id} from={{ opacity: 0, x: -20 }} to={{ opacity: 1, x: 0 }} duration={0.5}>
-                    <Card
-                      className="cursor-pointer hover:bg-light-surface dark:hover:bg-dark-bg transition-colors"
-                      onClick={() => router.push(`/dashboard/school/students/${student.id}`)}
-                    >
-                      <CardContent className="p-4">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-4 flex-1">
-                            <StudentAvatar
-                              profileImage={student.profileImage}
-                              firstName={student.firstName}
-                              lastName={student.lastName}
-                            />
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-1">
-                                <h3 className="font-medium text-light-text-primary dark:text-white">
-                                  {student.firstName} {student.middleName ? `${student.middleName} ` : ''}{student.lastName}
-                                </h3>
-                                <span className={cn('px-2.5 py-0.5 rounded-full font-medium', statusConfig.className)} style={{ fontSize: 'var(--text-small)' }}>
-                                  <StatusIcon className="h-3 w-3 inline mr-1" />
-                                  {statusConfig.label}
-                                </span>
-                              </div>
-                              <p className="text-light-text-secondary dark:text-[#9ca3af]" style={{ fontSize: 'var(--text-body)' }}>
-                                {student.uid} • {student.enrollment?.classLevel || 'N/A'}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-6">
-                            <div className="text-right">
-                              <p className="font-medium text-light-text-primary dark:text-white" style={{ fontSize: 'var(--text-body)' }}>
-                                {new Date(student.dateOfBirth).toLocaleDateString()}
-                              </p>
-                            </div>
-                            <span className="text-blue-600 dark:text-blue-400 font-medium" style={{ fontSize: 'var(--text-body)' }}>
-                              View →
-                            </span>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </FadeInUp>
-                );
-              })}
-            </div>
+                <Button variant="ghost" size="sm" onClick={() => setShowImportModal(true)}>
+                  <FileSpreadsheet className="mr-2 h-4 w-4" /> Import
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => setShowAdmissionModal(true)}>
+                  <Plus className="mr-2 h-4 w-4" /> Add student
+                </Button>
+              </div>
+            </PermissionGate>
           )}
-        </div>
+        </motion.header>
+
+        {(isLoading || isLoadingSchool) && !students.length ? (
+          <div className="space-y-3" aria-busy="true">
+            <div className="h-10 w-80 animate-pulse rounded-full bg-[var(--light-card)]" />
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-16 animate-pulse rounded-2xl bg-[var(--light-card)]" style={{ animationDelay: `${i * 80}ms` }} />
+            ))}
+          </div>
+        ) : nothingYet ? (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: EASE }}
+            className="rounded-3xl border border-dashed border-[var(--light-border)] px-6 py-16 text-center"
+          >
+            <motion.span
+              initial={{ scale: 0.6, rotate: -8, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.1 }}
+              className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[var(--light-card)] text-[var(--agora-blue)]"
+            >
+              <GraduationCap className="h-6 w-6" />
+            </motion.span>
+            <h2 className="mt-4 text-xl font-semibold">Admit your first students</h2>
+            <p className="mx-auto mt-1 max-w-md text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+              Add them one at a time, import a spreadsheet, or send parents a link to apply online.
+            </p>
+            <PermissionGate resource={PermissionResource.STUDENTS} type={PermissionType.WRITE}>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                <Button variant="primary" onClick={() => setShowAdmissionModal(true)}>
+                  <Plus className="mr-2 h-4 w-4" /> Add student
+                </Button>
+                <Button variant="ghost" onClick={() => setShowImportModal(true)}>
+                  <FileSpreadsheet className="mr-2 h-4 w-4" /> Import a spreadsheet
+                </Button>
+                <Button variant="ghost" onClick={() => setShowRegistrationLinkModal(true)} disabled={!schoolId}>
+                  <Link2 className="mr-2 h-4 w-4" /> Share application link
+                </Button>
+              </div>
+            </PermissionGate>
+          </motion.div>
+        ) : (
+          <>
+            {/* Toolbar */}
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <Segmented<FilterType>
+                aria-label="Status"
+                value={filter}
+                onChange={(v) => { setFilter(v); setPage(1); }}
+                options={STATUS_TABS.map((t) => ({ value: t.id, label: t.label, count: t.count }))}
+              />
+              <div className="flex w-full items-center gap-2 lg:w-auto">
+              <div className="relative w-full lg:w-80">
+                <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[var(--light-text-muted)]" />
+                {isFetching && debouncedSearch && (
+                  <Loader2 className="pointer-events-none absolute right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--light-text-muted)]" />
+                )}
+                <Input
+                  type="text"
+                  placeholder="Search name or student ID"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-9 rounded-full pl-9"
+                />
+              </div>
+              <ViewToggle value={view} onChange={setView} className="shrink-0" />
+              </div>
+            </div>
+
+            {/* Students */}
+            {filteredStudents.length === 0 ? (
+              <div className="rounded-3xl border border-[var(--light-border)] bg-white px-6 py-12 text-center text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+                {debouncedSearch ? `No student matches “${debouncedSearch}”.` : 'No students on this page.'}
+              </div>
+            ) : view === 'grid' ? (
+              <motion.ul
+                key={`grid-${filter}-${debouncedSearch}-${page}-${limit}`}
+                initial="hidden"
+                animate="show"
+                variants={{ show: { transition: { staggerChildren: 0.025 } } }}
+                className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+              >
+                {filteredStudents.map((student) => {
+                  const name = fullName(student);
+                  const cls = student.enrollment
+                    ? `${student.enrollment.classLevel}${student.enrollment.classArmName ? ` ${student.enrollment.classArmName}` : ''}`
+                    : null;
+                  const href = `/dashboard/school/students/${student.id}`;
+                  return (
+                    <motion.li
+                      key={student.id}
+                      variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE } } }}
+                    >
+                      <motion.div
+                        role="link"
+                        tabIndex={0}
+                        whileHover={{ y: -2 }}
+                        transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                        onClick={() => router.push(href)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') router.push(href); }}
+                        className="flex h-full cursor-pointer flex-col items-center gap-3 rounded-3xl border border-[var(--light-border)] bg-white px-4 pb-4 pt-5 text-center transition-colors hover:border-black/15 focus-visible:border-[var(--agora-blue)] focus-visible:outline-none"
+                      >
+                        <StudentAvatar size="lg" profileImage={student.profileImage} firstName={student.firstName} lastName={student.lastName} />
+                        <div className="w-full min-w-0">
+                          <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                          <p className="truncate tabular-nums text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>{student.uid}</p>
+                        </div>
+                        <div className="mt-auto flex w-full items-center justify-between gap-2 border-t border-[var(--light-border)] pt-3">
+                          <span className="truncate text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-small)' }}>{cls ?? 'No class'}</span>
+                          <AccountStatus status={student.user?.accountStatus} />
+                        </div>
+                      </motion.div>
+                    </motion.li>
+                  );
+                })}
+              </motion.ul>
+            ) : (
+              <div className="overflow-hidden rounded-3xl border border-[var(--light-border)] bg-white">
+                <div
+                  className="hidden grid-cols-[2.5rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] gap-4 border-b border-[var(--light-border)] px-5 py-2.5 text-[var(--light-text-muted)] md:grid"
+                  style={{ fontSize: 'var(--text-tiny)' }}
+                >
+                  <span />
+                  <span>Student</span>
+                  <span>Class</span>
+                  <span>Account</span>
+                  <span />
+                </div>
+                <motion.ul
+                  key={`${filter}-${debouncedSearch}-${page}-${limit}`}
+                  initial="hidden"
+                  animate="show"
+                  variants={{ show: { transition: { staggerChildren: 0.03 } } }}
+                >
+                  {filteredStudents.map((student, i) => {
+                    const name = fullName(student);
+                    const cls = student.enrollment
+                      ? `${student.enrollment.classLevel}${student.enrollment.classArmName ? ` ${student.enrollment.classArmName}` : ''}`
+                      : null;
+                    const status = student.user?.accountStatus;
+                    return (
+                      <motion.li
+                        key={student.id}
+                        variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE } } }}
+                        className={cn(i > 0 && 'border-t border-[var(--light-border)]')}
+                      >
+                        <div
+                          role="link"
+                          tabIndex={0}
+                          onClick={() => router.push(`/dashboard/school/students/${student.id}`)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/dashboard/school/students/${student.id}`); }}
+                          className="group grid cursor-pointer grid-cols-[2.5rem_minmax(0,1fr)_1rem] items-center gap-4 px-5 py-3 transition-colors hover:bg-[var(--light-surface)] focus-visible:bg-[var(--light-surface)] focus-visible:outline-none md:grid-cols-[2.5rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_1rem]"
+                        >
+                          <StudentAvatar profileImage={student.profileImage} firstName={student.firstName} lastName={student.lastName} />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                            <p className="truncate tabular-nums text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+                              {student.uid}
+                              <span className="md:hidden">{cls ? ` · ${cls}` : ''}</span>
+                            </p>
+                          </div>
+                          <div className="hidden min-w-0 md:block">
+                            {cls ? (
+                              <span className="inline-flex max-w-full truncate rounded-full bg-[var(--light-card)] px-2.5 py-0.5 text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-small)' }}>
+                                {cls}
+                              </span>
+                            ) : (
+                              <span className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>No class</span>
+                            )}
+                          </div>
+                          <div className="hidden min-w-0 items-center gap-2 md:flex">
+                            <AccountStatus status={status} />
+                            {status === 'SHADOW' && (
+                              <PermissionGate resource={PermissionResource.STUDENTS} type={PermissionType.WRITE}>
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleResendInvitation(student.id, name, e)}
+                                  disabled={resendingStudentId === student.id}
+                                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[var(--agora-blue)] opacity-0 transition-opacity hover:bg-white group-hover:opacity-100 group-focus-within:opacity-100"
+                                  style={{ fontSize: 'var(--text-tiny)' }}
+                                >
+                                  {resendingStudentId === student.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mail className="h-3 w-3" />}
+                                  Resend
+                                </button>
+                              </PermissionGate>
+                            )}
+                          </div>
+                          <ChevronRight className="h-4 w-4 text-[var(--light-text-muted)] transition-transform group-hover:translate-x-0.5" />
+                        </div>
+                      </motion.li>
+                    );
+                  })}
+                </motion.ul>
+              </div>
+            )}
+          </>
+        )}
 
         {/* Pagination */}
         {pagination && pagination.totalPages > 1 && (
@@ -631,10 +513,27 @@ export default function StudentsPage() {
   return (
     <Suspense fallback={
       <div className="flex items-center justify-center min-h-[400px]">
-        <LoadingSpinner size="lg" />
+        <Loader2 className="h-6 w-6 animate-spin text-[var(--light-text-muted)]" />
       </div>
     }>
       <StudentsPageContent />
     </Suspense>
+  );
+}
+
+function AccountStatus({ status }: { status?: string }) {
+  const look =
+    status === 'SHADOW'
+      ? { dot: 'bg-amber-400', text: 'Not set up' }
+      : status === 'SUSPENDED'
+        ? { dot: 'bg-red-500', text: 'Suspended' }
+        : status === 'ARCHIVED'
+          ? { dot: 'bg-gray-400', text: 'Archived' }
+          : { dot: 'bg-emerald-500', text: 'Active' };
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-small)' }}>
+      <span className={cn('h-1.5 w-1.5 rounded-full', look.dot)} />
+      {look.text}
+    </span>
   );
 }

@@ -1,19 +1,16 @@
 'use client';
 
+import { Segmented } from '@/components/ui/Segmented';
 import { HelpVideoButton } from '@/components/ui/HelpVideoButton';
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Pagination } from '@/components/ui/Pagination';
 import { Select } from '@/components/ui';
-import { StatCard } from '@/components/dashboard/StatCard';
-import { FadeInUp } from '@/components/ui/FadeInUp';
-import { Users, Plus, FileSpreadsheet, Search, Grid3x3, List, BookOpen, CheckCircle, Clock, Ban, Mail, Loader2, Trash2, GraduationCap, ShieldCheck, Crown } from 'lucide-react';
+import { Users, Plus, FileSpreadsheet, Search, BookOpen, Mail, Loader2, Trash2, GraduationCap, ShieldCheck, Crown, ChevronRight, LayoutGrid } from 'lucide-react';
 import { useGetStaffListQuery, useGetMySchoolQuery, useResendPasswordResetForStaffMutation, useDeleteAdminMutation, useDeleteTeacherMutation } from '@/lib/store/api/schoolAdminApi';
 import { LiveStatusBadge } from '@/components/ui/LiveStatusBadge';
 import { useSelector } from 'react-redux';
@@ -27,11 +24,14 @@ import { AccessTierModal } from '@/components/permissions/AccessTierModal';
 import { PermissionGate } from '@/components/permissions/PermissionGate';
 import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
 import { StaffImportModal } from '@/components/modals/StaffImportModal';
-import { EmptyStateIcon } from '@/components/ui/EmptyStateIcon';
 import { cn } from '@/lib/utils';
+import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
+import { ViewToggle, usePersistedView } from '@/components/ui/ViewToggle';
+import { TeacherTeachingSheetStandalone } from '@/components/subjects/TeacherTeachingSheet';
 
-type ViewMode = 'grid' | 'list';
+const EASE = [0.22, 1, 0.36, 1] as const;
+
 type FilterType = 'all' | 'active' | 'pending' | 'suspended';
 
 export default function StaffPage() {
@@ -39,10 +39,11 @@ export default function StaffPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('All');
   const [currentPage, setCurrentPage] = useState(1);
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [filter, setFilter] = useState<FilterType>('all');
+  const [view, setView] = usePersistedView('staff', 'list');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const itemsPerPage = 6; // Show 6 items per page (2 rows of 3 columns)
+  // Pages of 25; small schools see everyone at once, big ones page through.
+  const [itemsPerPage, setItemsPerPage] = useState(25);
   const [selectedAdminForPermissions, setSelectedAdminForPermissions] = useState<{
     id: string;
     name: string;
@@ -54,6 +55,14 @@ export default function StaffPage() {
     target: AdminAccessTier;
   } | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
+  // Teacher whose "what they teach" sheet is open. ?teach=<id> opens it (used right after adding a teacher).
+  const [teachTeacherId, setTeachTeacherId] = useState<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('teach');
+    if (!id) return;
+    setTeachTeacherId(id);
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
   const [staffToDelete, setStaffToDelete] = useState<{ id: string; type: 'admin' | 'teacher'; name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -159,6 +168,7 @@ export default function StaffPage() {
     search: debouncedSearch || undefined,
     role: roleFilter !== 'All' ? roleFilter : undefined,
     schoolType: currentType || undefined,
+    status: filter === 'all' ? undefined : filter,
   });
 
   const staffList = staffResponse?.data;
@@ -179,15 +189,27 @@ export default function StaffPage() {
     });
   }, [staffList?.availableRoles]);
 
-  // Calculate stats
+  // Calculate stats from full filtered set, not the current page
   const stats = useMemo(() => {
     const total = meta?.total || 0;
-    const active = staff.filter(s => s.accountStatus === 'ACTIVE').length;
-    const pending = staff.filter(s => s.accountStatus === 'SHADOW').length;
-    const suspended = staff.filter(s => s.accountStatus === 'SUSPENDED').length;
-
-    return { total, active, pending, suspended };
-  }, [staff, meta]);
+    if (meta?.statusCounts) {
+      const c = meta.statusCounts;
+      return {
+        // With a status tab picked the server total is that tab's; "All" is the sum of the tabs.
+        total: filter === 'all' ? total : c.active + c.pending + c.suspended,
+        active: meta.statusCounts.active,
+        pending: meta.statusCounts.pending,
+        suspended: meta.statusCounts.suspended,
+      };
+    }
+    const visible = staff.filter((s) => !isSchoolOwnerRole(s.role));
+    return {
+      total,
+      active: visible.filter((s) => s.accountStatus === 'ACTIVE').length,
+      pending: visible.filter((s) => s.accountStatus === 'SHADOW').length,
+      suspended: visible.filter((s) => s.accountStatus === 'SUSPENDED').length,
+    };
+  }, [staff, meta, filter]);
 
   // Filter staff by status
   const filteredStaff = useMemo(() => {
@@ -199,14 +221,8 @@ export default function StaffPage() {
       return role !== 'schoolowner';
     });
 
-    if (filter === 'all') return result;
-    return result.filter(s => {
-      if (filter === 'active') return s.accountStatus === 'ACTIVE';
-      if (filter === 'pending') return s.accountStatus === 'SHADOW';
-      if (filter === 'suspended') return s.accountStatus === 'SUSPENDED';
-      return true;
-    });
-  }, [staff, filter]);
+    return result; // status is filtered on the server
+  }, [staff]);
 
   // Get initials from name
   const getInitials = (firstName?: string, lastName?: string) => {
@@ -219,21 +235,24 @@ export default function StaffPage() {
   const StaffAvatar = ({
     profileImage,
     firstName,
-    lastName
+    lastName,
+    size = 'md',
   }: {
     profileImage?: string | null;
     firstName?: string;
     lastName?: string;
+    size?: 'md' | 'lg';
   }) => {
     const [imageError, setImageError] = useState(false);
+    const box = size === 'lg' ? 'h-14 w-14' : 'h-10 w-10';
 
     if (profileImage && !imageError) {
       return (
-        <div className="relative w-12 h-12 flex-shrink-0">
+        <div className={cn('relative flex-shrink-0', box)}>
           <img
             src={profileImage}
             alt={`${firstName} ${lastName}`}
-            className="w-12 h-12 rounded-full object-cover border-2 border-[#1a1f2e] dark:border-[#1a1f2e] shadow-sm"
+            className={cn('rounded-full object-cover', box)}
             onError={() => setImageError(true)}
           />
         </div>
@@ -241,11 +260,55 @@ export default function StaffPage() {
     }
 
     return (
-      <div className="w-12 h-12 rounded-full bg-[var(--avatar-placeholder-bg)] flex items-center justify-center text-[var(--avatar-placeholder-text)] font-semibold border-2 border-[#1a1f2e] dark:border-[#1a1f2e] shadow-sm flex-shrink-0" style={{ fontSize: 'var(--text-body)' }}>
+      <div className={cn('grid flex-shrink-0 place-items-center rounded-full bg-[var(--avatar-placeholder-bg)] font-semibold text-[var(--avatar-placeholder-text)]', box)} style={{ fontSize: size === 'lg' ? 'var(--text-body)' : 'var(--text-small)' }}>
         {getInitials(firstName, lastName)}
       </div>
     );
   };
+
+  // Row actions, shared by the list and the grid.
+  const staffActions = (m: (typeof filteredStaff)[number], name: string, reveal: string) => (
+        <PermissionGate resource={PermissionResource.STAFF} type={PermissionType.WRITE}>
+          <div className={cn('flex items-center gap-0.5 transition-opacity', reveal)}>
+            {m.accountStatus === 'SHADOW' && (
+              <RowAction
+                label="Resend invite"
+                onClick={(e) => handleResendInvitation(m.id, name, e)}
+                busy={resendingStaffId === m.id}
+              >
+                <Mail className="h-4 w-4" />
+              </RowAction>
+            )}
+            {m.type === 'teacher' && (currentType === 'PRIMARY' || currentType === 'SECONDARY') && (
+              <RowAction label="What they teach" onClick={(e) => { e.stopPropagation(); setTeachTeacherId(m.id); }}>
+                <LayoutGrid className="h-4 w-4" />
+              </RowAction>
+            )}
+            {canManageAccess(m) && (
+              <RowAction label="Manage access" onClick={(e) => { e.stopPropagation(); openAccessFor(m); }}>
+                <ShieldCheck className="h-4 w-4" />
+              </RowAction>
+            )}
+            {canChangeTier(m) && (
+              <RowAction
+                label={hasPrincipalAccess(m) ? 'Remove principal-level access' : 'Give principal-level access'}
+                onClick={(e) => { e.stopPropagation(); openTierChangeFor(m); }}
+              >
+                <Crown className="h-4 w-4" />
+              </RowAction>
+            )}
+            {canDeleteStaff(m) && (
+              <RowAction
+                label="Remove"
+                danger
+                onClick={(e) => { e.stopPropagation(); setStaffToDelete({ id: m.id, type: m.type, name }); }}
+              >
+                <Trash2 className="h-4 w-4" />
+              </RowAction>
+            )}
+          </div>
+        </PermissionGate>
+  );
 
   // Handle resend invitation
   const handleResendInvitation = async (staffId: string, staffName: string, e: React.MouseEvent) => {
@@ -283,53 +346,14 @@ export default function StaffPage() {
       setIsDeleting(false);
     }
   };
-  const getStatusBadge = (accountStatus: string) => {
-    switch (accountStatus) {
-      case 'ACTIVE':
-        return {
-          icon: CheckCircle,
-          label: 'Active',
-          className: 'bg-green-500/20 text-green-400',
-        };
-      case 'SHADOW':
-        return {
-          icon: Clock,
-          label: 'Pending',
-          className: 'bg-amber-500/20 text-amber-400',
-        };
-      case 'SUSPENDED':
-        return {
-          icon: Ban,
-          label: 'Suspended',
-          className: 'bg-red-500/20 text-red-400',
-        };
-      case 'ARCHIVED':
-        return {
-          icon: Ban,
-          label: 'Archived',
-          className: 'bg-gray-500/20 text-gray-400',
-        };
-      default:
-        return {
-          icon: Clock,
-          label: 'Unknown',
-          className: 'bg-gray-500/20 text-gray-400',
-        };
-    }
-  };
+  const STATUS_TABS: { id: FilterType; label: string; count: number }[] = [
+    { id: 'all', label: 'All', count: stats.total },
+    { id: 'active', label: 'Signed in', count: stats.active },
+    { id: 'pending', label: 'Invited', count: stats.pending },
+    ...(stats.suspended > 0 ? [{ id: 'suspended' as FilterType, label: 'Suspended', count: stats.suspended }] : []),
+  ];
 
-  if ((isLoading || isLoadingSchool) && !staff.length) {
-    return (
-      <ProtectedRoute roles={['SCHOOL_ADMIN']}>
-        <div className="w-full flex flex-col items-center justify-center min-h-[400px]">
-          <Loader2 className="h-10 w-10 animate-spin text-blue-600 mb-4" />
-          <p className="text-light-text-secondary dark:text-dark-text-secondary font-medium animate-pulse">
-            Loading staff...
-          </p>
-        </div>
-      </ProtectedRoute>
-    );
-  }
+  const nothingYet = !isLoading && stats.total === 0 && !debouncedSearch && roleFilter === 'All';
 
   if (error) {
     const errorMessage = error && 'status' in error
@@ -338,10 +362,8 @@ export default function StaffPage() {
 
     return (
       <ProtectedRoute roles={['SCHOOL_ADMIN']}>
-        <div className="w-full">
-          <div className="text-center py-12">
-            <p className="text-red-600 dark:text-red-400">{errorMessage}</p>
-          </div>
+        <div className="w-full py-12 text-center">
+          <p className="text-red-600 dark:text-red-400">{errorMessage}</p>
         </div>
       </ProtectedRoute>
     );
@@ -350,471 +372,238 @@ export default function StaffPage() {
   return (
     <ProtectedRoute roles={['SCHOOL_ADMIN']}>
       <div className="w-full space-y-6">
-        {/* Header Section */}
-        <FadeInUp from={{ opacity: 0, y: -20 }} to={{ opacity: 1, y: 0 }} duration={0.5} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        {/* Header */}
+        <motion.header
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: EASE }}
+          className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+        >
           <div>
-            <div className="mb-2 flex items-center gap-2">
-              <h1 className="font-bold text-light-text-primary dark:text-white" style={{ fontSize: 'var(--text-page-title)' }}>
-                Staff
-              </h1>
+            <div className="flex items-center gap-3">
+              <h1 className="text-3xl font-semibold tracking-tight" style={{ fontFamily: 'var(--font-heading)' }}>Staff</h1>
               <HelpVideoButton tutorial="staff" />
             </div>
-            <p className="text-light-text-secondary dark:text-[#9ca3af]" style={{ fontSize: 'var(--text-page-subtitle)' }}>
-              Manage all staff in your school
+            <p className="mt-1 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+              Teachers and administrators at your school
             </p>
           </div>
-          <PermissionGate resource={PermissionResource.STAFF} type={PermissionType.WRITE}>
-            <div className="flex items-center gap-3">
-              <Link href="/dashboard/school/staff/add">
-                <Button variant="primary" size="sm">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Staff
+          {!nothingYet && (
+            <PermissionGate resource={PermissionResource.STAFF} type={PermissionType.WRITE}>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setShowImportModal(true)}>
+                  <FileSpreadsheet className="mr-2 h-4 w-4" /> Import
                 </Button>
-              </Link>
-              <Button variant="secondary" size="sm" onClick={() => setShowImportModal(true)}>
-                <FileSpreadsheet className="h-4 w-4 mr-2" />
-                Import CSV
-              </Button>
-            </div>
-          </PermissionGate>
-        </FadeInUp>
+                <Link href="/dashboard/school/staff/add">
+                  <Button variant="primary" size="sm">
+                    <Plus className="mr-2 h-4 w-4" /> Add staff
+                  </Button>
+                </Link>
+              </div>
+            </PermissionGate>
+          )}
+        </motion.header>
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
-          <StatCard
-            compact
-            title="Total Staff"
-            value={stats.total}
-            icon={
-              <Users className="text-blue-600 dark:text-blue-400" style={{ width: 'var(--stat-icon-size)', height: 'var(--stat-icon-size)' }} />
-            }
-          />
-          <StatCard
-            compact
-            title="Active Staff"
-            value={stats.active}
-            change="+12%"
-            changeType="positive"
-            icon={
-              <CheckCircle className="text-green-600 dark:text-green-400" style={{ width: 'var(--stat-icon-size)', height: 'var(--stat-icon-size)' }} />
-            }
-          />
-          <StatCard
-            compact
-            title="Pending Staff"
-            value={stats.pending}
-            icon={
-              <Clock className="text-amber-600 dark:text-amber-400" style={{ width: 'var(--stat-icon-size)', height: 'var(--stat-icon-size)' }} />
-            }
-          />
-          <StatCard
-            compact
-            title="Suspended Staff"
-            value={stats.suspended}
-            icon={
-              <Ban className="text-red-600 dark:text-red-400" style={{ width: 'var(--stat-icon-size)', height: 'var(--stat-icon-size)' }} />
-            }
-          />
-        </div>
-
-        {/* Search and Filter Section */}
-        <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-light-text-secondary dark:text-[#9ca3af]" />
-              <Input
-                type="text"
-                placeholder="Search staff by name, email, or subject..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-light-card dark:bg-[#151a23] border-light-border dark:border-[#1a1f2e] text-light-text-primary dark:text-white placeholder:text-light-text-muted dark:placeholder:text-[#6b7280]"
-              />
-            </div>
+        {(isLoading || isLoadingSchool) && !staff.length ? (
+          <div className="space-y-3" aria-busy="true">
+            <div className="h-10 w-80 animate-pulse rounded-full bg-[var(--light-card)]" />
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-16 animate-pulse rounded-2xl bg-[var(--light-card)]" style={{ animationDelay: `${i * 80}ms` }} />
+            ))}
           </div>
-
-          <div className="flex items-center gap-4">
-            {/* Filter Pills - Desktop */}
-            <div className="hidden md:flex items-center gap-2">
-              {(['all', 'active', 'pending', 'suspended'] as FilterType[]).map((filterType) => (
-                <Button
-                  key={filterType}
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setFilter(filterType);
-                    setCurrentPage(1);
-                  }}
-                  className={cn(
-                    'capitalize px-3 py-1 text-[var(--text-small)]',
-                    filter === filterType
-                      ? 'bg-[#2490FD] dark:bg-[#2490FD] text-white'
-                      : 'bg-light-surface dark:bg-[#151a23] text-light-text-secondary dark:text-[#9ca3af] hover:bg-light-hover dark:hover:bg-[#1f2937]'
-                  )}
-                >
-                  {filterType}
-                </Button>
-              ))}
-            </div>
-
-            {/* Filter Dropdown - Mobile */}
-            <div className="md:hidden">
-              <Select
-                value={filter}
-                onChange={(e) => {
-                  setFilter(e.target.value as FilterType);
-                  setCurrentPage(1);
-                }}
-                className="h-9 px-2.5 py-1 text-[var(--text-small)] w-28"
-                wrapperClassName="w-auto"
-                hideChevron={false}
-              >
-                <option value="all">All</option>
-                <option value="active">Active</option>
-                <option value="pending">Pending</option>
-                <option value="suspended">Suspended</option>
-              </Select>
-            </div>
-
-            {/* Role Filter */}
-            <Select
-              value={roleFilter}
-              onChange={(e) => {
-                setRoleFilter(e.target.value);
-                setCurrentPage(1);
-              }}
-              wrapperClassName="w-32"
-              className="h-9 px-2.5 py-1.5 text-[var(--text-small)]"
+        ) : nothingYet ? (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: EASE }}
+            className="rounded-3xl border border-dashed border-[var(--light-border)] px-6 py-16 text-center"
+          >
+            <motion.span
+              initial={{ scale: 0.6, rotate: -8, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.1 }}
+              className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[var(--light-card)] text-[var(--agora-blue)]"
             >
-              <option value="All">All Roles</option>
-              {availableRoles.map((role) => (
-                <option key={role} value={role}>
-                  {role}
-                </option>
-              ))}
-            </Select>
-
-            {/* View Toggle */}
-            <div className="flex items-center gap-1 bg-light-surface dark:bg-[#151a23] border border-light-border dark:border-[#1a1f2e] rounded-lg p-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setViewMode('grid')}
-                className={cn(
-                  'h-8 w-8 p-0',
-                  viewMode === 'grid'
-                    ? 'bg-[#2490FD] dark:bg-[#2490FD] text-white'
-                    : 'text-light-text-secondary dark:text-[#9ca3af] hover:text-light-text-primary dark:hover:text-white'
+              <Users className="h-6 w-6" />
+            </motion.span>
+            <h2 className="mt-4 text-xl font-semibold">Bring your team in</h2>
+            <p className="mx-auto mt-1 max-w-sm text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+              Add teachers and administrators. Each one gets an email invite to sign in.
+            </p>
+            <PermissionGate resource={PermissionResource.STAFF} type={PermissionType.WRITE}>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                <Link href="/dashboard/school/staff/add">
+                  <Button variant="primary"><Plus className="mr-2 h-4 w-4" /> Add staff</Button>
+                </Link>
+                <Button variant="ghost" onClick={() => setShowImportModal(true)}>
+                  <FileSpreadsheet className="mr-2 h-4 w-4" /> Import a spreadsheet
+                </Button>
+              </div>
+            </PermissionGate>
+          </motion.div>
+        ) : (
+          <>
+            {/* Toolbar: status tabs, search, role */}
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <Segmented<FilterType>
+                aria-label="Status"
+                value={filter}
+                onChange={(v) => { setFilter(v); setCurrentPage(1); }}
+                options={STATUS_TABS.map((t) => ({ value: t.id, label: t.label, count: t.count }))}
+              />
+              <div className="flex items-center gap-2">
+                <div className="relative w-full lg:w-72">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[var(--light-text-muted)]" />
+                  <Input
+                    type="text"
+                    placeholder="Search name, email or subject"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="h-9 rounded-full pl-9"
+                  />
+                </div>
+                {availableRoles.length > 1 && (
+                  <Select
+                    value={roleFilter}
+                    onChange={(e) => { setRoleFilter(e.target.value); setCurrentPage(1); }}
+                    wrapperClassName="w-36 shrink-0"
+                    className="h-9 rounded-full px-3 py-1.5 text-[var(--text-small)]"
+                  >
+                    <option value="All">Every role</option>
+                    {availableRoles.map((role) => <option key={role} value={role}>{role}</option>)}
+                  </Select>
                 )}
-              >
-                <Grid3x3 className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setViewMode('list')}
-                className={cn(
-                  'h-8 w-8 p-0',
-                  viewMode === 'list'
-                    ? 'bg-[#2490FD] dark:bg-[#2490FD] text-white'
-                    : 'text-light-text-secondary dark:text-[#9ca3af] hover:text-light-text-primary dark:hover:text-white'
-                )}
-              >
-                <List className="h-4 w-4" />
-              </Button>
+                <ViewToggle value={view} onChange={setView} className="shrink-0" />
+              </div>
             </div>
 
-            {/* Total Count */}
-            <span className="text-light-text-secondary dark:text-[#9ca3af]" style={{ fontSize: 'var(--text-body)' }}>
-              {meta?.total || 0}
-            </span>
-          </div>
-        </div>
-
-        {/* Staff Grid/List */}
-        <div>
-          <p className="font-medium text-light-text-secondary dark:text-dark-text-secondary mb-4" style={{ fontSize: 'var(--text-section-title)' }}>
-            All Staff
-          </p>
-
-          {filteredStaff.length === 0 ? (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <EmptyStateIcon type="person_outline" />
-                <p className="text-light-text-secondary dark:text-[#9ca3af]">
-                  No staff found. Click &quot;Add Staff&quot; to add one.
-                </p>
-              </CardContent>
-            </Card>
-          ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredStaff.map((staffMember) => {
-
-                const statusConfig = getStatusBadge(staffMember.accountStatus);
-                const StatusIcon = statusConfig.icon;
-
-                return (
-                  <FadeInUp key={staffMember.id} from={{ opacity: 0, y: 20 }} to={{ opacity: 1, y: 0 }} duration={0.5}>
-                    <Card
-                      className="cursor-pointer hover:bg-light-surface dark:hover:bg-dark-bg hover:shadow-lg transition-all h-full flex flex-col"
-                      onClick={() => router.push(`/dashboard/school/staff/${staffMember.id}`)}
+            {/* People */}
+            {filteredStaff.length === 0 ? (
+              <div className="rounded-3xl border border-[var(--light-border)] bg-white px-6 py-12 text-center text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+                {debouncedSearch ? `No one matches “${debouncedSearch}”.` : 'No one here yet.'}
+              </div>
+            ) : view === 'grid' ? (
+              <motion.ul
+                key={`grid-${filter}-${roleFilter}-${debouncedSearch}-${currentPage}`}
+                initial="hidden"
+                animate="show"
+                variants={{ show: { transition: { staggerChildren: 0.03 } } }}
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+              >
+                {filteredStaff.map((m) => {
+                  const name = `${m.firstName} ${m.lastName}`;
+                  const isPrimaryTeacher = m.type === 'teacher' && currentType === 'PRIMARY';
+                  const detail = isPrimaryTeacher ? (m.assignedClass?.name ?? null) : m.subject;
+                  const href = `/dashboard/school/staff/${m.id}`;
+                  return (
+                    <motion.li
+                      key={m.id}
+                      variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE } } }}
                     >
-                      <CardContent className="p-4 flex-1 flex flex-col" style={{ padding: 'var(--card-padding)' }}>
-                        <div className="flex items-start justify-between mb-4">
-                          <div className="flex items-center gap-3 flex-1">
-                            <StaffAvatar
-                              profileImage={staffMember.profileImage}
-                              firstName={staffMember.firstName}
-                              lastName={staffMember.lastName}
-                            />
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-1">
-                                <h3 className="font-semibold text-light-text-primary dark:text-white" style={{ fontSize: 'var(--text-card-title)' }}>
-                                  {staffMember.firstName} {staffMember.lastName}
-                                </h3>
-                                <span className={cn('px-2.5 py-0.5 rounded-full font-medium', statusConfig.className)} style={{ fontSize: 'var(--text-small)' }}>
-                                  <StatusIcon className="h-3 w-3 inline mr-1" />
-                                  {statusConfig.label}
-                                </span>
-                              </div>
-                              <LiveStatusBadge activity={staffMember.currentActivity} size="sm" className="mb-1" />
-                              <p className="text-light-text-secondary dark:text-[#9ca3af]" style={{ fontSize: 'var(--text-body)' }}>
-                                {staffMember.email || 'No email'}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <PermissionGate resource={PermissionResource.STAFF} type={PermissionType.WRITE}>
-                              {staffMember.accountStatus === 'SHADOW' && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleResendInvitation(staffMember.id, `${staffMember.firstName} ${staffMember.lastName}`, e);
-                                  }}
-                                  title="Resend Invitation"
-                                  className="text-light-text-secondary dark:text-[#9ca3af] hover:text-blue-500 p-1"
-                                >
-                                  <Mail className="h-4 w-4" />
-                                </button>
-                              )}
-                              {canDeleteStaff(staffMember) && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setStaffToDelete({
-                                      id: staffMember.id,
-                                      type: staffMember.type,
-                                      name: `${staffMember.firstName} ${staffMember.lastName}`
-                                    });
-                                  }}
-                                  title="Delete Staff"
-                                  className="text-light-text-secondary dark:text-[#9ca3af] hover:text-red-500 p-1"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              )}
-                              {canManageAccess(staffMember) && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openAccessFor(staffMember);
-                                  }}
-                                  title="Manage access"
-                                  className="text-light-text-secondary dark:text-[#9ca3af] hover:text-blue-500 p-1"
-                                >
-                                  <ShieldCheck className="h-4 w-4" />
-                                </button>
-                              )}
-                              {canChangeTier(staffMember) && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openTierChangeFor(staffMember);
-                                  }}
-                                  title={
-                                    hasPrincipalAccess(staffMember)
-                                      ? 'Remove principal-level access'
-                                      : 'Give principal-level access'
-                                  }
-                                  className="text-light-text-secondary dark:text-[#9ca3af] hover:text-amber-500 p-1"
-                                >
-                                  <Crown className="h-4 w-4" />
-                                </button>
-                              )}
-                            </PermissionGate>
-                          </div>
+                      <motion.div
+                        role="link"
+                        tabIndex={0}
+                        whileHover={{ y: -2 }}
+                        transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                        onClick={() => router.push(href)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') router.push(href); }}
+                        className="group relative flex h-full cursor-pointer flex-col gap-4 rounded-3xl border border-[var(--light-border)] bg-white p-4 transition-colors hover:border-black/15 focus-visible:border-[var(--agora-blue)] focus-visible:outline-none"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <StaffAvatar size="lg" profileImage={m.profileImage} firstName={m.firstName} lastName={m.lastName} />
+                          {staffActions(m, name, 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}
                         </div>
-
-                        <div className="flex items-center gap-4 text-light-text-secondary dark:text-[#9ca3af] mt-auto" style={{ fontSize: 'var(--text-body)' }}>
-                          <div className="flex items-center gap-1">
-                            {/* Colour follows authority, not the spelling of the
-                                title — "Principal" and "principal" used to land
-                                in different buckets. */}
-                            <span className={cn(
-                              'px-2 py-0.5 rounded font-medium',
-                              hasPrincipalAccess(staffMember)
-                                ? 'bg-purple-500/20 text-purple-400'
-                                : staffMember.type === 'teacher'
-                                  ? 'bg-green-500/20 text-green-400'
-                                  : 'bg-blue-500/20 text-blue-400'
-                            )} style={{ fontSize: 'var(--text-small)' }}>
-                              {staffMember.role || 'N/A'}
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                          <p className="truncate text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>{m.email || 'No email'}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5',
+                                hasPrincipalAccess(m) ? 'bg-purple-50 text-purple-700' : 'bg-[var(--light-card)] text-[var(--light-text-secondary)]',
+                              )}
+                              style={{ fontSize: 'var(--text-small)' }}
+                            >
+                              {hasPrincipalAccess(m) && <Crown className="h-3 w-3 shrink-0" />}
+                              {m.role ? m.role.charAt(0).toUpperCase() + m.role.slice(1) : 'Staff'}
                             </span>
                           </div>
-                          {/* PRIMARY teachers: show assigned class */}
-                          {staffMember.type === 'teacher' && currentType === 'PRIMARY' && (
-                            <div className="flex items-center gap-1">
-                              <GraduationCap className="h-4 w-4 flex-shrink-0" />
-                              {staffMember.assignedClass ? (
-                                <span className="font-medium text-green-500 dark:text-green-400">{staffMember.assignedClass.name}</span>
-                              ) : (
-                                <span className="italic text-light-text-muted dark:text-dark-text-muted">No class assigned</span>
-                              )}
-                            </div>
-                          )}
-                          {/* SECONDARY/TERTIARY/admin: show subject */}
-                          {(staffMember.type !== 'teacher' || currentType !== 'PRIMARY') && staffMember.subject && (
-                            <div className="flex items-center gap-1">
-                              <BookOpen className="h-4 w-4" />
-                              <span>{staffMember.subject}</span>
-                            </div>
+                          {m.type === 'teacher' && (
+                            <p className={cn('mt-2 flex items-center gap-1 truncate', detail ? 'text-[var(--light-text-secondary)]' : 'text-[var(--light-text-muted)]')} style={{ fontSize: 'var(--text-tiny)' }}>
+                              {isPrimaryTeacher ? <GraduationCap className="h-3 w-3 shrink-0" /> : <BookOpen className="h-3 w-3 shrink-0" />}
+                              {detail ?? (isPrimaryTeacher ? 'No class yet' : 'No subjects yet')}
+                            </p>
                           )}
                         </div>
-                      </CardContent>
-                    </Card>
-                  </FadeInUp>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredStaff.map((staffMember) => {
-                const statusConfig = getStatusBadge(staffMember.accountStatus);
-                const StatusIcon = statusConfig.icon;
-
-                return (
-                  <FadeInUp key={staffMember.id} from={{ opacity: 0, x: -20 }} to={{ opacity: 1, x: 0 }} duration={0.5}>
-                    <Card
-                      className="cursor-pointer hover:bg-light-surface dark:hover:bg-dark-bg transition-colors"
-                      onClick={() => router.push(`/dashboard/school/staff/${staffMember.id}`)}
+                        <div className="mt-auto border-t border-[var(--light-border)] pt-3">
+                          <StaffStatus status={m.accountStatus} activity={m.currentActivity} />
+                        </div>
+                      </motion.div>
+                    </motion.li>
+                  );
+                })}
+              </motion.ul>
+            ) : (
+              <motion.ul
+                key={`${filter}-${roleFilter}-${debouncedSearch}-${currentPage}`}
+                initial="hidden"
+                animate="show"
+                variants={{ show: { transition: { staggerChildren: 0.035 } } }}
+                className="overflow-hidden rounded-3xl border border-[var(--light-border)] bg-white"
+              >
+                {filteredStaff.map((m, i) => {
+                  const name = `${m.firstName} ${m.lastName}`;
+                  const isPrimaryTeacher = m.type === 'teacher' && currentType === 'PRIMARY';
+                  const detail = isPrimaryTeacher ? (m.assignedClass?.name ?? null) : m.subject;
+                  return (
+                    <motion.li
+                      key={m.id}
+                      variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE } } }}
+                      className={cn(i > 0 && 'border-t border-[var(--light-border)]')}
                     >
-                      <CardContent className="p-4">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-4 flex-1">
-                            <StaffAvatar
-                              profileImage={staffMember.profileImage}
-                              firstName={staffMember.firstName}
-                              lastName={staffMember.lastName}
-                            />
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-1">
-                                <h3 className="font-medium text-light-text-primary dark:text-white">
-                                  {staffMember.firstName} {staffMember.lastName}
-                                </h3>
-                                <span className={cn('px-2.5 py-0.5 rounded-full font-medium', statusConfig.className)} style={{ fontSize: 'var(--text-small)' }}>
-                                  <StatusIcon className="h-3 w-3 inline mr-1" />
-                                  {statusConfig.label}
-                                </span>
-                                <span className={cn(
-                                  'px-2 py-0.5 rounded text-xs font-medium',
-                                  staffMember.role === 'Principal'
-                                    ? 'bg-purple-500/20 text-purple-400'
-                                    : staffMember.role === 'Teacher'
-                                      ? 'bg-green-500/20 text-green-400'
-                                      : 'bg-blue-500/20 text-blue-400'
-                                )}>
-                                  {staffMember.role || 'N/A'}
-                                </span>
-                                <LiveStatusBadge activity={staffMember.currentActivity} size="sm" />
-                              </div>
-                              <p className="text-light-text-secondary dark:text-[#9ca3af]" style={{ fontSize: 'var(--text-body)' }}>
-                                {staffMember.email || 'No email'} • {staffMember.type === 'teacher' && currentType === 'PRIMARY'
-                                  ? (staffMember.assignedClass ? staffMember.assignedClass.name : 'No class assigned')
-                                  : (staffMember.subject || 'No subject')}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-4">
-                            <PermissionGate resource={PermissionResource.STAFF} type={PermissionType.WRITE}>
-                              <div className="flex items-center gap-2">
-                                {staffMember.accountStatus === 'SHADOW' && (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleResendInvitation(staffMember.id, `${staffMember.firstName} ${staffMember.lastName}`, e);
-                                    }}
-                                    title="Resend Invitation"
-                                    className="text-light-text-secondary dark:text-[#9ca3af] hover:text-blue-500 p-1"
-                                  >
-                                    <Mail className="h-4 w-4" />
-                                  </button>
-                                )}
-                                {canManageAccess(staffMember) && (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      openAccessFor(staffMember);
-                                    }}
-                                    className="text-light-text-secondary dark:text-[#9ca3af] hover:text-blue-500 p-2"
-                                    title="Manage access"
-                                  >
-                                    <ShieldCheck className="h-4 w-4" />
-                                  </button>
-                                )}
-                                {canChangeTier(staffMember) && (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      openTierChangeFor(staffMember);
-                                    }}
-                                    className="text-light-text-secondary dark:text-[#9ca3af] hover:text-amber-500 p-2"
-                                    title={
-                                      hasPrincipalAccess(staffMember)
-                                        ? 'Remove principal-level access'
-                                        : 'Give principal-level access'
-                                    }
-                                  >
-                                    <Crown className="h-4 w-4" />
-                                  </button>
-                                )}
-                                {canDeleteStaff(staffMember) && (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setStaffToDelete({
-                                        id: staffMember.id,
-                                        type: staffMember.type,
-                                        name: `${staffMember.firstName} ${staffMember.lastName}`
-                                      });
-                                    }}
-                                    className="text-red-500 hover:text-red-600 p-2"
-                                    title="Delete Staff"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </button>
-                                )}
-                              </div>
-                            </PermissionGate>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                router.push(`/dashboard/school/staff/${staffMember.id}`);
-                              }}
-                              className="text-blue-600 dark:text-blue-400 font-medium p-0 h-auto"
-                            >
-                              View →
-                            </Button>
-                          </div>
+                      <div
+                        role="link"
+                        tabIndex={0}
+                        onClick={() => router.push(`/dashboard/school/staff/${m.id}`)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/dashboard/school/staff/${m.id}`); }}
+                        className="group grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-3.5 transition-colors hover:bg-[var(--light-surface)] focus-visible:bg-[var(--light-surface)] focus-visible:outline-none md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_10rem]"
+                      >
+                        <StaffAvatar profileImage={m.profileImage} firstName={m.firstName} lastName={m.lastName} />
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                          <p className="truncate text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>{m.email || 'No email'}</p>
                         </div>
-                      </CardContent>
-                    </Card>
-                  </FadeInUp>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                        <div className="hidden min-w-0 md:block">
+                          <span
+                            className={cn(
+                              'inline-flex max-w-full items-center gap-1 truncate rounded-full px-2.5 py-0.5',
+                              hasPrincipalAccess(m) ? 'bg-purple-50 text-purple-700' : 'bg-[var(--light-card)] text-[var(--light-text-secondary)]',
+                            )}
+                            style={{ fontSize: 'var(--text-small)' }}
+                          >
+                            {hasPrincipalAccess(m) && <Crown className="h-3 w-3 shrink-0" />}
+                            {m.role ? m.role.charAt(0).toUpperCase() + m.role.slice(1) : 'Staff'}
+                          </span>
+                          <p className={cn('mt-1 flex items-center gap-1 truncate', detail ? 'text-[var(--light-text-secondary)]' : 'text-[var(--light-text-muted)]')} style={{ fontSize: 'var(--text-tiny)' }}>
+                            {isPrimaryTeacher ? <GraduationCap className="h-3 w-3 shrink-0" /> : m.type === 'teacher' ? <BookOpen className="h-3 w-3 shrink-0" /> : null}
+                            {detail ?? (m.type === 'teacher' ? (isPrimaryTeacher ? 'No class yet' : 'No subjects yet') : '')}
+                          </p>
+                        </div>
+                        <div className="hidden min-w-0 md:block">
+                          <StaffStatus status={m.accountStatus} activity={m.currentActivity} />
+                        </div>
+                        <div className="flex items-center justify-end gap-0.5">
+                          {staffActions(m, name, 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100')}
+                          <ChevronRight className="ml-1 h-4 w-4 text-[var(--light-text-muted)] transition-transform group-hover:translate-x-0.5" />
+                        </div>
+                      </div>
+                    </motion.li>
+                  );
+                })}
+              </motion.ul>
+            )}
+          </>
+        )}
 
         {/* Pagination */}
         {meta && meta.totalPages > 1 && (
@@ -823,10 +612,17 @@ export default function StaffPage() {
             totalPages={meta.totalPages}
             onPageChange={setCurrentPage}
             itemsPerPage={itemsPerPage}
-            onItemsPerPageChange={(newLimit) => {
-              setCurrentPage(1);
-            }}
+            onItemsPerPageChange={(n) => { setItemsPerPage(n); setCurrentPage(1); }}
             totalItems={meta.total}
+          />
+        )}
+
+        {schoolId && (currentType === 'PRIMARY' || currentType === 'SECONDARY') && (
+          <TeacherTeachingSheetStandalone
+            schoolId={schoolId}
+            schoolType={currentType}
+            teacherId={teachTeacherId}
+            onClose={() => setTeachTeacherId(null)}
           />
         )}
 
@@ -893,5 +689,42 @@ export default function StaffPage() {
         </Modal>
       </div>
     </ProtectedRoute>
+  );
+}
+
+/** Where someone stands: signed in (with what they're doing now), invited, or suspended. */
+function StaffStatus({ status, activity }: { status: string; activity?: any }) {
+  if (status === 'ACTIVE') return <LiveStatusBadge activity={activity} size="sm" />;
+  const look =
+    status === 'SHADOW'
+      ? { dot: 'bg-amber-400', text: 'Invite not accepted yet' }
+      : status === 'SUSPENDED'
+        ? { dot: 'bg-red-500', text: 'Suspended' }
+        : { dot: 'bg-gray-400', text: 'Archived' };
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+      <span className={cn('h-1.5 w-1.5 rounded-full', look.dot)} />
+      {look.text}
+    </span>
+  );
+}
+
+function RowAction({
+  label, onClick, children, danger, busy,
+}: { label: string; onClick: (e: React.MouseEvent) => void; children: React.ReactNode; danger?: boolean; busy?: boolean }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      disabled={busy}
+      onClick={(e) => { e.stopPropagation(); onClick(e); }}
+      className={cn(
+        'grid h-8 w-8 place-items-center rounded-full text-[var(--light-text-muted)] transition-colors hover:bg-white',
+        danger ? 'hover:text-red-600' : 'hover:text-[var(--agora-blue)]',
+      )}
+    >
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : children}
+    </button>
   );
 }

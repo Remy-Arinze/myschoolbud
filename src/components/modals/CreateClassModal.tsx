@@ -23,21 +23,25 @@ interface CreateClassModalProps {
   isOpen: boolean;
   onClose: () => void;
   schoolId: string;
+  /** Opened from a level's "Add arm": that level is picked and the next arm name suggested. */
+  defaultLevelId?: string;
+  suggestedArmName?: string;
 }
 
-export function CreateClassModal({ isOpen, onClose, schoolId }: CreateClassModalProps) {
+export function CreateClassModal({ isOpen, onClose, schoolId, defaultLevelId, suggestedArmName }: CreateClassModalProps) {
   const { currentType } = useSchoolType();
   const { policies } = useRuntimePolicies();
   const terminology = getTerminology(currentType, policies.terminologyOverrides);
   const isTertiary = currentType === 'TERTIARY';
   const isPrimaryOrSecondary = currentType === 'PRIMARY' || currentType === 'SECONDARY';
 
+  // Sessions are per section: without the type this found none and fell back to a stale year.
   const { data: activeSessionResponse } = useGetActiveSessionQuery(
-    { schoolId },
-    { skip: !schoolId }
+    { schoolId, schoolType: currentType || undefined },
+    { skip: !schoolId || !currentType }
   );
   const activeSession = activeSessionResponse?.data;
-  const defaultAcademicYear = activeSession?.session?.name || '2024/2025';
+  const defaultAcademicYear = activeSession?.session?.name || '';
 
   const { data: classLevelsResponse } = useGetClassLevelsQuery(
     { schoolId },
@@ -61,8 +65,8 @@ export function CreateClassModal({ isOpen, onClose, schoolId }: CreateClassModal
 
   useEffect(() => {
     if (isOpen) {
-      setClassLevelId('');
-      setArmName('');
+      setClassLevelId(defaultLevelId ?? '');
+      setArmName(suggestedArmName ?? '');
       setCapacity(undefined);
       setClassName('');
       setCode('');
@@ -70,6 +74,8 @@ export function CreateClassModal({ isOpen, onClose, schoolId }: CreateClassModal
       setDescription('');
       setErrors({});
     }
+    // Only on open: the defaults seed the form, they don't overwrite what's typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -308,9 +314,11 @@ export function CreateClassModal({ isOpen, onClose, schoolId }: CreateClassModal
               </>
             )}
 
-            <div className="text-sm text-light-text-secondary dark:text-dark-text-secondary">
-              Academic Year: <span className="font-medium">{defaultAcademicYear}</span>
-            </div>
+            {defaultAcademicYear && (
+              <div className="text-sm text-light-text-secondary dark:text-dark-text-secondary">
+                Academic Year: <span className="font-medium">{defaultAcademicYear}</span>
+              </div>
+            )}
 
             <div className="flex justify-end gap-3 pt-4 border-t border-light-border dark:border-dark-border">
               <Button type="button" variant="ghost" onClick={onClose} disabled={isLoading}>

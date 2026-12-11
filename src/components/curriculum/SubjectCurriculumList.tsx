@@ -20,7 +20,7 @@ import {
   useCancelSchemeOfWorkMutation,
   useDeleteSchemeOfWorkMutation,
 } from '@/lib/store/api/schoolAdminApi';
-import { useSubscription } from '@/hooks/useSubscription';
+import { useGetSubscriptionSummaryQuery } from '@/lib/store/api/subscriptionsApi';
 import toast from 'react-hot-toast';
 
 interface SubjectCurriculumListProps {
@@ -101,7 +101,9 @@ export function SubjectCurriculumList({
     },
   );
 
-  const { summary, isLoading: isLoadingSubscription } = useSubscription();
+  // Only the summary is needed here; the full billing hook also loads prices and the plan record.
+  const { data: summaryRes, isLoading: isLoadingSubscription } = useGetSubscriptionSummaryQuery();
+  const summary = summaryRes?.data ?? null;
   const creditsRemaining =
     summary && summary.aiPeriodActive === false ? 0 : summary?.aiCreditsRemaining ?? 0;
   const hasEnoughCredits =

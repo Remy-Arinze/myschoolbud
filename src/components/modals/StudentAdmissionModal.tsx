@@ -437,7 +437,7 @@ export function StudentAdmissionModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={fromTransferId ? 'Complete Transfer Application' : 'New Student Application'}
+      title={fromTransferId ? 'Complete Transfer Application' : 'Add a student'}
       size="xl"
     >
       <div className="mb-4 flex justify-end">
@@ -512,7 +512,7 @@ export function StudentAdmissionModal({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Input
-              label="First Name *"
+              label="First Name"
               value={formData.firstName}
               onChange={(e) => handleNameChange('firstName', e.target.value)}
               required
@@ -525,20 +525,22 @@ export function StudentAdmissionModal({
               error={errors.middleName}
             />
             <Input
-              label="Last Name *"
+              label="Last Name"
               value={formData.lastName}
               onChange={(e) => handleNameChange('lastName', e.target.value)}
               required
               error={errors.lastName}
             />
             <DatePicker
-              label="Date of Birth *"
+              label="Date of Birth"
               value={formData.dateOfBirth}
               onChange={(value) => handleDateOfBirthChange(value)}
               required
               error={errors.dateOfBirth}
               disabled={isLoading || isAdmitting}
               placeholder="Select date of birth"
+              openTo={`${new Date().getFullYear() - 11}-01-01`}
+              max={new Date().toISOString().slice(0, 10)}
             />
             <Input
               label="Age"
@@ -574,7 +576,7 @@ export function StudentAdmissionModal({
               )}
             </div>
             <Input
-              label="Email *"
+              label="Email"
               type="email"
               value={formData.email}
               onChange={(e) => {
@@ -617,7 +619,7 @@ export function StudentAdmissionModal({
               disabled={isLoading || isAdmitting}
             />
             <Input
-              label="State *"
+              label="State"
               value={formData.state}
               onChange={(e) => {
                 setFormData({ ...formData, state: e.target.value });
@@ -641,7 +643,7 @@ export function StudentAdmissionModal({
               // ClassArm selector for PRIMARY/SECONDARY schools using ClassArms
               <div>
                 <label className="block font-medium text-light-text-secondary dark:text-dark-text-secondary mb-1" style={{ fontSize: 'var(--text-body)' }}>
-                  ClassArm *
+                  Class <span className="text-red-500">*</span>
                 </label>
                 {isLoadingClassArms || isFetchingClassArms || isLoadingClassLevels || isFetchingClassLevels ? (
                   <div className="w-full px-3 py-2 border border-light-border dark:border-dark-border rounded-md bg-light-card dark:bg-dark-surface">
@@ -691,7 +693,7 @@ export function StudentAdmissionModal({
                       }`}
                     required
                   >
-                    <option value="">Select ClassArm</option>
+                    <option value="">Select a class</option>
                     {classLevels.map((level) => {
                       const armsForLevel = classArmsByLevel[level.id] || [];
                       if (armsForLevel.length === 0) return null;
@@ -713,7 +715,7 @@ export function StudentAdmissionModal({
                 )}
                 {!isLoadingClassArms && !isFetchingClassArms && hasClassArms && (
                   <p className="text-xs text-light-text-secondary dark:text-dark-text-secondary mt-1">
-                    Select the specific ClassArm (e.g., JSS 1 Gold, JSS 1 Blue)
+                    The class they'll join, e.g. JSS 1 A
                   </p>
                 )}
               </div>
@@ -793,14 +795,14 @@ export function StudentAdmissionModal({
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Input
-              label="Parent/Guardian Name *"
+              label="Parent/Guardian Name"
               value={formData.parentName}
               onChange={(e) => handleNameChange('parentName', e.target.value)}
               required
               error={errors.parentName}
             />
             <Input
-              label="Relationship *"
+              label="Relationship"
               value={formData.parentRelationship}
               onChange={(e) => {
                 setFormData({ ...formData, parentRelationship: e.target.value });
@@ -813,7 +815,7 @@ export function StudentAdmissionModal({
               error={errors.parentRelationship}
             />
             <PhoneInput
-              label="Parent Phone *"
+              label="Parent Phone"
               value={formData.parentPhone}
               onChange={(e164) => {
                 setFormData({ ...formData, parentPhone: e164 });

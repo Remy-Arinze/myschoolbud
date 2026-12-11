@@ -80,7 +80,7 @@ export function SchoolHeader({ school, onEdit, onVerify, onReject, onActivate, o
               )}
             </div>
             <p className="text-light-text-secondary dark:text-dark-text-secondary">
-              Detailed information about the school, admin, teachers, and plugins
+              Detailed information about the school, admin, and teachers
             </p>
           </div>
         </div>

@@ -44,6 +44,7 @@ export function OtpVerification({
     const newOtp = [...otp];
     newOtp[index] = value;
     setOtp(newOtp);
+    inFlight.current = null;
 
     // Auto-focus next input
     if (value && index < 5) {
@@ -92,10 +93,18 @@ export function OtpVerification({
     }
   };
 
+  // One request per code: auto-submit on the sixth digit plus a click on the
+  // button used to send the same code twice, and the second came back "already used".
+  const inFlight = useRef<string | null>(null);
   const handleSubmit = async (code?: string) => {
     const otpCode = code || otp.join('');
-    if (otpCode.length === 6) {
+    if (otpCode.length !== 6 || inFlight.current === otpCode) return;
+    inFlight.current = otpCode;
+    try {
       await onVerify(otpCode);
+    } catch (err) {
+      inFlight.current = null;
+      throw err;
     }
   };
 

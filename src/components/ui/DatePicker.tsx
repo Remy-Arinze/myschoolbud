@@ -26,6 +26,8 @@ export interface DatePickerProps {
   wrapperClassName?: string;
   /** Display format for the trigger (default MMM d, yyyy) */
   displayFormat?: string;
+  /** Month to open on when nothing is picked yet, YYYY-MM-DD (e.g. ~12 years ago for a birth date) */
+  openTo?: string;
 }
 
 const DISPLAY_FORMAT = 'MMM d, yyyy';
@@ -126,7 +128,9 @@ function CalendarPanel({
   maxDate,
   required,
   onSelect,
+  openTo,
 }: {
+  openTo?: Date;
   selectedDate?: Date;
   minDate?: Date;
   maxDate?: Date;
@@ -134,12 +138,15 @@ function CalendarPanel({
   onSelect: (date: Date) => void;
 }) {
   const [displayMonth, setDisplayMonth] = useState(
-    () => selectedDate ?? minDate ?? maxDate ?? new Date(),
+    () => selectedDate ?? openTo ?? minDate ?? maxDate ?? new Date(),
   );
 
+  // Keyed on timestamps: the Date objects are rebuilt every render, and keying on them
+  // snapped the calendar back after every month change.
   useEffect(() => {
-    setDisplayMonth(selectedDate ?? minDate ?? maxDate ?? new Date());
-  }, [selectedDate, minDate, maxDate]);
+    setDisplayMonth(selectedDate ?? openTo ?? minDate ?? maxDate ?? new Date());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDate?.getTime(), openTo?.getTime(), minDate?.getTime(), maxDate?.getTime()]);
 
   return (
     <>
@@ -205,6 +212,7 @@ export function DatePicker({
   max,
   wrapperClassName,
   displayFormat = DISPLAY_FORMAT,
+  openTo,
 }: DatePickerProps) {
   // Hooks cannot be called conditionally, so the fallback id is always
   // generated and only used when the caller did not supply one.
@@ -300,6 +308,7 @@ export function DatePicker({
               maxDate={maxDate}
               required={required}
               onSelect={handleSelect}
+              openTo={openTo ? new Date(`${openTo}T00:00:00`) : undefined}
             />
           </div>
         </DropdownPortal>

@@ -58,7 +58,8 @@ export function TabsList({ children, className }: TabsListProps) {
     return (
         <div
             className={cn(
-                'inline-flex h-12 items-center justify-center rounded-2xl bg-white/50 dark:bg-dark-surface/50 p-1.5 text-light-text-secondary dark:text-dark-text-secondary backdrop-blur-md border border-light-border dark:border-dark-border shadow-sm',
+                // Same look as Segmented: soft track, white pill under the active tab.
+                'inline-flex items-center rounded-xl bg-black/[0.04] p-1 dark:bg-white/[0.06]',
                 className
             )}
         >
@@ -91,18 +92,18 @@ export function TabsTrigger({
             disabled={disabled}
             onClick={() => onValueChange?.(value)}
             className={cn(
-                'relative inline-flex items-center justify-center whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:pointer-events-none disabled:opacity-50 z-0',
+                'relative z-0 inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--agora-blue)]/50 disabled:pointer-events-none disabled:opacity-50',
                 isActive
-                    ? 'text-blue-600 dark:text-blue-400'
-                    : 'text-light-text-secondary dark:text-dark-text-secondary hover:text-light-text-primary dark:hover:text-dark-text-primary',
+                    ? 'text-light-text-primary dark:text-white'
+                    : 'text-light-text-muted hover:text-light-text-primary dark:text-neutral-400 dark:hover:text-white',
                 className
             )}
         >
             {isActive && (
                 <motion.div
                     layoutId="active-tab"
-                    className="absolute inset-0 rounded-xl bg-white dark:bg-dark-bg shadow-sm border border-blue-100 dark:border-blue-900/30 z-[-1]"
-                    transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
+                    className="absolute inset-0 z-[-1] rounded-lg border border-black/[0.06] bg-white dark:border-white/10 dark:bg-white/[0.12]"
+                    transition={{ type: 'spring', stiffness: 500, damping: 38 }}
                 />
             )}
             <span className="relative z-10">{children}</span>

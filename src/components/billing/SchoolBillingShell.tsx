@@ -37,14 +37,17 @@ export function SchoolBillingShell() {
   const { data: summaryRes } = useGetSubscriptionSummaryQuery(undefined, {
     skip: !isPrincipalAdmin || !schoolId,
   });
+  // Check often only when it matters: while in grace or blocked, every 30 s so the block lifts
+  // soon after a payment without a refresh; otherwise every 5 min (each check is several DB reads).
+  const [billingNeedsWatching, setBillingNeedsWatching] = useState(false);
   const { data: flagsRes } = useGetBillingUiFlagsQuery(undefined, {
     skip: !isPrincipalAdmin || !schoolId,
-    // Poll every 30 s so the modal clears automatically after a successful payment
-    // without requiring a manual page refresh.
-    pollingInterval: 30_000,
+    pollingInterval: billingNeedsWatching ? 30_000 : 300_000,
   });
 
   const flags = flagsRes?.data;
+  const watchNow = !!(flags?.blockAdminDashboard || flags?.showGraceBanner);
+  if (watchNow !== billingNeedsWatching) setBillingNeedsWatching(watchNow);
 
   const [graceDismissed, setGraceDismissed] = useState(false);
 

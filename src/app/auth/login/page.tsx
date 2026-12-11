@@ -381,7 +381,7 @@ function LoginContent() {
                 <input
                   id="email-input"
                   type="text"
-                  placeholder="superadmin@myschoolbud.com or AG-SCHL-A3B5C7"
+                  placeholder="you@example.com or your ID"
                   value={formData.emailOrPublicId}
                   onChange={(e) =>
                     setFormData({ ...formData, emailOrPublicId: e.target.value })
@@ -453,15 +453,21 @@ function LoginContent() {
                 >
                   Forgot your password?
                 </Link>
-                <div className="text-sm text-[var(--light-text-muted)] dark:text-[var(--dark-text-muted)]">
-                  Don't have an account?{' '}
-                  <Link
-                    href={registerSchoolHref}
-                    className="text-[var(--agora-blue)] hover:text-[#2490FD] hover:underline transition-colors"
-                  >
-                    Register your school
-                  </Link>
-                </div>
+                {branding ? (
+                  <div className="text-sm text-[var(--light-text-muted)] dark:text-[var(--dark-text-muted)]">
+                    No account yet? Ask {branding.name} to add you.
+                  </div>
+                ) : (
+                  <div className="text-sm text-[var(--light-text-muted)] dark:text-[var(--dark-text-muted)]">
+                    Don't have an account?{' '}
+                    <Link
+                      href={registerSchoolHref}
+                      className="text-[var(--agora-blue)] hover:text-[#2490FD] hover:underline transition-colors"
+                    >
+                      Register your school
+                    </Link>
+                  </div>
+                )}
               </div>
             </form>
           </>

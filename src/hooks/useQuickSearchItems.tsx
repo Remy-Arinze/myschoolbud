@@ -24,7 +24,6 @@ import {
   HardDrive,
   Building2,
   UserCheck,
-  Puzzle,
 } from 'lucide-react';
 import type { RootState } from '@/lib/store/store';
 import { useSchoolType } from '@/hooks/useSchoolType';
@@ -167,14 +166,6 @@ export function useQuickSearchItems(fallbackItems: SidebarSearchItem[]): Sidebar
         permission: PermissionResource.OVERVIEW,
       },
       {
-        label: 'Marketplace',
-        href: '/dashboard/school/marketplace',
-        icon: Puzzle,
-        group: 'Pages',
-        keywords: ['plugins', 'integrations', 'apps'],
-        permission: PermissionResource.INTEGRATIONS,
-      },
-      {
         label: 'Subscription',
         href: '/dashboard/school/subscription',
         icon: CreditCard,
@@ -210,13 +201,12 @@ export function useQuickSearchItems(fallbackItems: SidebarSearchItem[]): Sidebar
         principalOnly: true,
       },
       {
-        label: 'Session & term dates',
-        href: '/dashboard/school/settings/session',
+        label: 'School year',
+        href: '/dashboard/school/calendar',
         icon: Calendar,
         group: 'Settings',
-        keywords: ['session', 'terms'],
-        permission: PermissionResource.SETTINGS,
-        principalOnly: true,
+        keywords: ['session', 'terms', 'term dates', 'promotion', 'new year'],
+        permission: PermissionResource.SESSIONS,
       },
       {
         label: 'People & permissions',

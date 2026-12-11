@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Clapperboard } from 'lucide-react';
+import { Clapperboard, PlayCircle } from 'lucide-react';
 import { Modal } from './Modal';
 import { cn } from '@/lib/utils';
 import { TUTORIALS, resolveTutorialEmbed, type TutorialId } from '@/lib/tutorials';
@@ -17,16 +17,14 @@ export function HelpVideoButton({ tutorial, className }: { tutorial: TutorialId;
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`Watch tutorial: ${data.title}`}
-        title="Watch tutorial"
         className={cn(
-          'relative inline-flex h-7 w-9 items-center justify-center rounded-lg transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50',
+          'inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--light-border)] bg-white px-2.5 text-[var(--light-text-secondary)] transition-colors hover:border-[var(--agora-blue)] hover:text-[var(--agora-blue)] focus:outline-none focus-visible:border-[var(--agora-blue)]',
           className
         )}
+        style={{ fontSize: 'var(--text-tiny)' }}
       >
-        <svg viewBox="0 0 28 20" className="relative h-5 w-7 drop-shadow-sm" aria-hidden="true">
-          <rect width="28" height="20" rx="5.5" fill="#FF0000" />
-          <path d="M11 5.5v9l8-4.5-8-4.5z" fill="#fff" />
-        </svg>
+        <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+        Watch how
       </button>
 
       <Modal isOpen={open} onClose={() => setOpen(false)} title={data.title} size="xl">

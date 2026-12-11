@@ -12,7 +12,6 @@ import { cn } from '@/lib/utils';
 import Image from 'next/image';
 import { LoisOrb } from '@/components/ai/LoisOrb';
 import { SchoolBrandMark } from '@/components/layout/SchoolBrandMark';
-import { getActivePluginsForTeacher } from '@/lib/plugins';
 import { usePermissionFilteredSidebar } from '@/hooks/useSidebarConfig';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useGetUnreadNotificationCountQuery } from '@/lib/store/api/notificationsApi';
@@ -97,16 +96,12 @@ export function SidebarNew({ hideMobileHeader }: { hideMobileHeader?: boolean })
   const finalSections = useMemo(() => {
     const base = [...processedSections];
     if (user?.role === 'TEACHER') {
-      const activePlugins = getActivePluginsForTeacher();
-      if (activePlugins.length > 0 && base.length > 0) {
-        const pluginItems = activePlugins.map((plugin) => {
-          const isLois = plugin.slug === 'agora-ai';
-          const Icon = plugin.icon;
-
-          return {
-            label: isLois ? 'LOIS' : plugin.name,
-            href: `/dashboard/teacher/plugins/${plugin.slug}`,
-            icon: isLois ? (
+      if (base.length > 0) {
+        const loisItem = [
+          {
+            label: 'LOIS',
+            href: '/dashboard/teacher/lois',
+            icon: (
               <div className="h-5 w-5 flex items-center justify-center overflow-hidden rounded-md bg-white shadow-sm ring-1 ring-black/5">
                 <Image
                   src="/assets/logos/agora_main.png"
@@ -116,16 +111,14 @@ export function SidebarNew({ hideMobileHeader }: { hideMobileHeader?: boolean })
                   className="object-contain"
                 />
               </div>
-            ) : (
-              <Icon className="h-4 w-4 flex-shrink-0" />
             ),
             badge: undefined,
-          };
-        });
+          },
+        ];
 
         base[0] = {
           ...base[0],
-          items: [...base[0].items, ...pluginItems],
+          items: [...base[0].items, ...loisItem],
         };
       }
     }

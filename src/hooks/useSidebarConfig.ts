@@ -17,7 +17,6 @@ import {
   GraduationCap,
   UserPlus,
   ArrowRightLeft,
-  Puzzle,
   BookOpen,
   BookMarked,
   Calendar,
@@ -32,6 +31,7 @@ import {
   LucideIcon,
   Megaphone,
   Bell,
+  Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -87,7 +87,6 @@ export function useSidebarConfig(): {
             { label: 'Plans', href: '/dashboard/super-admin/plans', icon: CreditCard },
             { label: 'Campaigns', href: '/dashboard/super-admin/campaigns', icon: Megaphone },
             { label: 'Lois AI', href: '/dashboard/super-admin/lois', icon: Bot },
-            { label: 'Plugins', href: '/dashboard/super-admin/plugins', icon: Puzzle },
             { label: 'Profile', href: '/dashboard/profile', icon: User },
           ],
         },
@@ -127,6 +126,7 @@ export function useSidebarConfig(): {
         { label: 'Timetables', href: '/dashboard/school/timetables', icon: Clock, permission: PermissionResource.TIMETABLES },
         { label: 'Calendar', href: '/dashboard/school/calendar', icon: Calendar, permission: PermissionResource.CALENDAR },
         { label: 'Applications', href: '/dashboard/school/applications', icon: ArrowRightLeft, permission: PermissionResource.ADMISSIONS }, // Transfers/Applications use same permission as admissions
+        { label: 'Bursary', href: '/dashboard/school/bursary', icon: Wallet, permission: PermissionResource.BURSARY },
         { label: 'Subscription', href: '/dashboard/school/subscription', icon: CreditCard, permission: PermissionResource.SUBSCRIPTIONS, principalOnly: true },
         { label: 'Notifications', href: '/dashboard/school/notifications', icon: Bell, permission: PermissionResource.OVERVIEW },
         { label: 'Settings', href: '/dashboard/school/settings/profile', icon: Settings, permission: PermissionResource.SETTINGS }
@@ -178,6 +178,7 @@ export function useSidebarConfig(): {
             { label: 'Classes', href: '/dashboard/student/classes', icon: BookOpen },
             { label: 'Timetables', href: '/dashboard/student/timetables', icon: Clock },
             { label: 'Results', href: '/dashboard/student/results', icon: FileText },
+            { label: 'Fees', href: '/dashboard/student/fees', icon: Wallet },
             { label: 'Calendar', href: '/dashboard/student/calendar', icon: Calendar },
             { label: 'Resources', href: '/dashboard/student/resources', icon: FileText },
             { label: 'History', href: '/dashboard/student/history', icon: GraduationCap },

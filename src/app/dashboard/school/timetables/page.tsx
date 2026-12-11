@@ -15,11 +15,13 @@ import {
   Calendar,
   Edit,
   Trash2,
-  MousePointerClick,
+  ChevronLeft,
+  ChevronRight,
   GripVertical,
   AlertTriangle,
   GraduationCap,
   Info,
+  Settings,
 } from 'lucide-react';
 import { PermissionGate } from '@/components/permissions/PermissionGate';
 import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
@@ -43,18 +45,24 @@ import {
   useCreateMasterScheduleMutation,
   useReplaceTimetableMutation,
   useApplyCurateTimetableMutation,
+  useApplyCurateAllMutation,
+  useCopyTermTimetablesMutation,
+  useGetTeachingBoardQuery,
+  schoolAdminApi,
+  useGetSubjectPlanQuery,
   type TimetablePeriod,
   type Class,
   type DayOfWeek,
   type PeriodType,
   type TeacherWithWorkload,
+  useGetSubjectTracksQuery,
 } from '@/lib/store/api/schoolAdminApi';
 import { useSchoolType } from '@/hooks/useSchoolType';
 import { TimetableBuilder, type TimetableSlot } from '@/components/timetable/TimetableBuilder';
 import { EditableTimetableTable } from '@/components/timetable/EditableTimetableTable';
 import { TeacherSelectionPopup } from '@/components/timetable/TeacherSelectionPopup';
 import { TimetablePreviewModal } from '@/components/timetable/TimetablePreviewModal';
-import { getScheduleFromBellTemplates } from '@/lib/utils/nigerianSchoolSchedule';
+import { runsOnDay, getScheduleFromBellTemplates } from '@/lib/utils/nigerianSchoolSchedule';
 import { ConfirmModal, Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import type { GeneratedPeriodWithTeacher, GenerationAnalysis } from '@/hooks/useAutoGenerateWithTeachers';
@@ -62,11 +70,22 @@ import { curateErrorMessage } from '@/components/timetable/LoisAutoFillUpgradeMo
 import { useRuntimePolicies, useWorkingDays } from '@/hooks/useRuntimePolicies';
 import toast from 'react-hot-toast';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useDispatch } from 'react-redux';
+import type { AppDispatch } from '@/lib/store/store';
 import Link from 'next/link';
 import { ExamTimetablesTab } from '@/components/timetable/ExamTimetablesTab';
 import { buildTermOptions } from '@/lib/academic/buildTermOptions';
 import { SectionTabs, TabPanel } from '@/components/ui/SectionTabs';
-import { AnimatedList } from '@/components/ui/AnimatedList';
+import { TimetableClassList } from '@/components/timetable/TimetableClassList';
+import { TimetablePrintMenu } from '@/components/timetable/TimetablePrintMenu';
+import { TermPicker } from '@/components/ui/TermPicker';
+import { SchoolDayEditor } from '@/components/timetable/SchoolDayEditor';
+import { CopyFromTermCard, FillAllModal, type FillAllMode } from '@/components/timetable/TimetableBulkActions';
+import { ProChip } from '@/components/timetable/ProChip';
+import { LoisAutoFillUpgradeModal } from '@/components/timetable/LoisAutoFillUpgradeModal';
+import { useToolAccess } from '@/hooks/useToolAccess';
+import { ViewToggle, usePersistedView } from '@/components/ui/ViewToggle';
+import { useCurrentAdminPermissions } from '@/hooks/usePermissions';
 import { classStreamFromClass } from '@/hooks/useStreamMismatchConfirm';
 import { streamChipLabel, subjectOfferedInStream, subjectStreamFromSchoolSubject } from '@/lib/utils/subject-level-stream';
 
@@ -76,6 +95,9 @@ interface TeacherSelectionState {
   subject: { id: string; name: string; code?: string };
   teachers: TeacherWithWorkload[];
 }
+
+/** How a block sits in the week while editing (Lois uses the same id) */
+const BLOCK_ID_PREFIX = 'block:';
 
 export default function TimetablesPage() {
   const router = useRouter();
@@ -95,10 +117,21 @@ export default function TimetablesPage() {
 
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [selectedTermId, setSelectedTermId] = useState<string>('');
-  const [showHistory, setShowHistory] = useState(false);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newTimetableClassId, setNewTimetableClassId] = useState<string>('');
-  const [newTimetableTermId, setNewTimetableTermId] = useState<string>('');
+  const [classView, setClassView] = usePersistedView('timetables', 'list');
+  const [startingClassId, setStartingClassId] = useState<string | null>(null);
+  const [startPrompt, setStartPrompt] = useState<{ id: string; name: string } | null>(null);
+  const [highlightClassId, setHighlightClassId] = useState<string | null>(null);
+  const { hasPermission } = useCurrentAdminPermissions();
+  const canWrite = hasPermission(PermissionResource.TIMETABLES, PermissionType.WRITE);
+  // The school day lives in settings, so changing it needs settings access too
+  const canEditDay = canWrite && hasPermission(PermissionResource.SETTINGS, PermissionType.WRITE);
+  const { hasLoisAccess } = useToolAccess();
+  const [showSchoolDay, setShowSchoolDay] = useState(false);
+  const [showFillAll, setShowFillAll] = useState(false);
+  const [showLoisUpgrade, setShowLoisUpgrade] = useState(false);
+  const [applyCurateAll, { isLoading: isFillingAll }] = useApplyCurateAllMutation();
+  const [copyTermTimetables, { isLoading: isCopyingTerm }] = useCopyTermTimetablesMutation();
+  const [dismissedCopy, setDismissedCopy] = useState<Record<string, true>>({});
 
   const { data: schoolResponse, isLoading: isLoadingSchool } = useGetMySchoolQuery();
   const schoolId = schoolResponse?.data?.id;
@@ -114,17 +147,6 @@ export default function TimetablesPage() {
   const activeTermId = activeSessionResponse?.data?.term?.id;
   const termId = selectedTermId || activeTermId || '';
 
-  // Keep selected term on the active term unless History is open
-  useEffect(() => {
-    if (activeTermId) {
-      if (!showHistory) {
-        setSelectedTermId(activeTermId);
-      }
-      if (!newTimetableTermId) {
-        setNewTimetableTermId(activeTermId);
-      }
-    }
-  }, [activeTermId, showHistory, newTimetableTermId]);
 
   const { data: sessionsResponse } = useGetSessionsQuery(
     { schoolId: schoolId!, schoolType: currentType || undefined },
@@ -182,6 +204,7 @@ export default function TimetablesPage() {
     { skip: !schoolId }
   );
 
+  const dispatch = useDispatch<AppDispatch>();
   const [createPeriod, { isLoading: isCreating }] = useCreateTimetablePeriodMutation();
   const [updatePeriod, { isLoading: isUpdating }] = useUpdateTimetablePeriodMutation();
   const [deletePeriod, { isLoading: isDeleting }] = useDeleteTimetablePeriodMutation();
@@ -200,22 +223,125 @@ export default function TimetablesPage() {
   const [previewAnalysis, setPreviewAnalysis] = useState<GenerationAnalysis | null>(null);
   const [isApplyingPreview, setIsApplyingPreview] = useState(false);
 
-  const classes = classesResponse?.data || [];
-  const subjects = subjectsResponse?.data || [];
+  const classes = useMemo(() => classesResponse?.data || [], [classesResponse]);
+  const subjects = useMemo(() => subjectsResponse?.data || [], [subjectsResponse]);
   const courses = coursesResponse?.data || [];
   const rooms = roomsResponse?.data || [];
   const teachers = staffResponse?.data?.items || [];
-  const timetable = timetableResponse?.data || [];
-  const timetablesByClass = timetablesResponse?.data || {};
+  const timetable = useMemo(() => timetableResponse?.data || [], [timetableResponse]);
+  const timetablesByClass = useMemo(() => timetablesResponse?.data || {}, [timetablesResponse]);
   const selectedClass = classes.find((c) => c.id === selectedClassId);
   const classStream = classStreamFromClass(selectedClass);
   const classLevelName = selectedClass?.classLevel || selectedClass?.name || '';
+  // Who teaches what in this class (Subjects, Who teaches). Auto-fill gives each assigned
+  // subject to its teacher instead of picking the least loaded.
+  const { data: boardResponse } = useGetTeachingBoardQuery(
+    { schoolId: schoolId || '', schoolType: 'SECONDARY' },
+    { skip: !schoolId || currentType !== 'SECONDARY' },
+  );
+  const assignedBySubject = useMemo(() => {
+    const map = new Map<string, TeacherWithWorkload>();
+    const board = boardResponse?.data;
+    const armId = selectedClass?.classArmId || selectedClassId;
+    if (!board || !armId) return map;
+    for (const a of board.assignments) {
+      if (a.classArmId !== armId) continue;
+      const t = board.teachers.find((x) => x.id === a.teacherId);
+      if (!t) continue;
+      const [firstName, ...rest] = t.name.split(' ');
+      map.set(a.subjectId, { id: t.id, firstName, lastName: rest.join(' ') });
+    }
+    return map;
+  }, [boardResponse, selectedClass?.classArmId, selectedClassId]);
+  // Each teacher's weekly limit, from Subjects ▸ Who teaches
+  const teacherCaps = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const t of boardResponse?.data?.teachers ?? []) out[t.id] = t.cap;
+    return out;
+  }, [boardResponse]);
+  const assignedTeacherIds = useMemo(
+    () => new Map([...assignedBySubject].map(([subjectId, t]) => [subjectId, t.id])),
+    [assignedBySubject],
+  );
+  const teachersFor = (s: { id: string; teachers?: TeacherWithWorkload[] }) => {
+    const assigned = assignedBySubject.get(s.id);
+    if (!assigned) return s.teachers;
+    return [s.teachers?.find((t) => t.id === assigned.id) ?? assigned];
+  };
+
+  // Weekly plan (Subjects, Weekly plan): how many lessons each subject gets at each level.
+  const { data: planResponse } = useGetSubjectPlanQuery(
+    { schoolId: schoolId || '', schoolType: currentType === 'PRIMARY' ? 'PRIMARY' : 'SECONDARY' },
+    { skip: !schoolId || (currentType !== 'PRIMARY' && currentType !== 'SECONDARY') },
+  );
+  const weeklyTargetByLevel = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of planResponse?.data?.entries ?? []) {
+      map.set(e.classLevelId, (map.get(e.classLevelId) ?? 0) + e.periods);
+    }
+    return map;
+  }, [planResponse]);
+  // SS arms on a track (Science, Arts...) only offer that track's electives
+  const { data: tracksResponse } = useGetSubjectTracksQuery(
+    { schoolId: schoolId || '' },
+    { skip: !schoolId || currentType !== 'SECONDARY' },
+  );
+  const trackFilter = useMemo(() => {
+    const t = tracksResponse?.data;
+    if (!t || !selectedClassId) return null;
+    const arm = t.levels.flatMap((l) => l.arms).find((a) => a.id === selectedClassId);
+    const track = arm?.trackId ? t.tracks.find((x) => x.id === arm.trackId) : null;
+    if (!track) return null;
+    return { name: track.name, electives: new Set(t.electives.map((e) => e.id)), mine: new Set(track.subjectIds) };
+  }, [tracksResponse, selectedClassId]);
+
+  // Option blocks of the selected arm's level: they sit in the week as `block:<id>` lessons
+  const levelBlocks = useMemo(() => {
+    const t = tracksResponse?.data;
+    if (!t || !selectedClassId) return [];
+    return t.levels.find((l) => l.arms.some((a) => a.id === selectedClassId))?.blocks ?? [];
+  }, [tracksResponse, selectedClassId]);
+  const blockedSubject = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const b of levelBlocks) for (const o of b.options) m.set(o.subjectId, b.name);
+    return m;
+  }, [levelBlocks]);
+  const timetableView = useMemo(
+    () =>
+      timetable.map((p) =>
+        p.optionBlockId
+          ? {
+              ...p,
+              subjectId: `${BLOCK_ID_PREFIX}${p.optionBlockId}`,
+              teacherName: (p.blockOptions ?? []).map((o) => o.subjectName).join(' · ') || undefined,
+            }
+          : p,
+      ),
+    [timetable],
+  );
+
+  const lessonTargets = useMemo(() => {
+    const map = new Map<string, number>();
+    const levelId = selectedClass?.classLevelId;
+    if (!levelId) return map;
+    for (const e of planResponse?.data?.entries ?? []) {
+      if (e.classLevelId === levelId && e.periods > 0) map.set(e.subjectId, e.periods);
+    }
+    for (const b of levelBlocks) {
+      map.set(`${BLOCK_ID_PREFIX}${b.id}`, b.periods);
+      for (const o of b.options) map.delete(o.subjectId);
+    }
+    return map;
+  }, [planResponse, selectedClass?.classLevelId, levelBlocks]);
+
   const offeredSubjects = useMemo(() => {
-    if (currentType !== 'SECONDARY' || !classStream) return subjects;
-    return subjects.filter((s) =>
-      subjectOfferedInStream(subjectStreamFromSchoolSubject(s), classStream),
+    if (currentType !== 'SECONDARY') return subjects;
+    return subjects.filter(
+      (s) =>
+        (!classStream || subjectOfferedInStream(subjectStreamFromSchoolSubject(s), classStream)) &&
+        (!trackFilter || !trackFilter.electives.has(s.id) || trackFilter.mine.has(s.id)),
     );
-  }, [subjects, currentType, classStream]);
+  }, [subjects, currentType, classStream, trackFilter]);
 
   const allTerms = useMemo(() => {
     return buildTermOptions(sessionsResponse?.data, {
@@ -248,78 +374,57 @@ export default function TimetablesPage() {
           if (classTimetable.length > 0) {
             setSelectedClassId(classIdParam);
           } else {
-            // Auto-populate for creation modal
-            setNewTimetableClassId(classIdParam);
-            setShowCreateModal(true);
+            setHighlightClassId(classIdParam);
+            setStartPrompt({ id: cls.id, name: cls.name });
           }
         }
       } else if (actionParam === 'add') {
+        // Every class is listed with its own Start button; nothing else to open.
         paramsProcessed.current = true;
-        setShowCreateModal(true);
-        const next = new URLSearchParams(searchParams.toString());
-        next.delete('action');
-        const qs = next.toString();
-        window.history.replaceState({}, '', `/dashboard/school/timetables${qs ? `?${qs}` : ''}`);
+      } else if (actionParam === 'school-day') {
+        paramsProcessed.current = true;
+        setShowSchoolDay(true);
       }
     }
   }, [classes, timetablesByClass, isLoadingTimetables]);
 
-  const handleCreateTimetable = async () => {
-    if (!schoolId || !newTimetableClassId || !newTimetableTermId) {
-      toast.error('Please select a class and term');
+  /** Lay out an empty week for a class from the school's bell times, then open it. */
+  const startTimetable = async (classId: string) => {
+    if (!schoolId || !termId) {
+      toast.error('Start a term first, then come back to build timetables.');
       return;
     }
-
-    // Check if subjects are available for the school type (before creating)
-    // This is a synchronous check, so we'll validate in the UI instead
-
-    // Use Nigerian school schedule based on school type
     const schedule = getScheduleFromBellTemplates(currentType, policies.bellScheduleTemplates);
     const DAYS = workingDays.length ? workingDays : (['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'] as DayOfWeek[]);
     const periods = schedule.periods
       .filter((p) => p.type === 'LESSON')
       .flatMap((period) =>
-        DAYS.map((day) => ({
+        DAYS.filter((day) => runsOnDay(period, day)).map((day) => ({
           dayOfWeek: day,
           startTime: period.startTime,
           endTime: period.endTime,
           type: 'LESSON' as PeriodType,
         }))
       );
-
-    // Check if the selected class has a classArmId (it's a ClassArm-based class)
-    // The class list returns classArmId for ClassArm records (PRIMARY/SECONDARY with arms)
-    // Legacy Class records (auto-generated before ClassArm system) don't have classArmId
-    const selectedClass = classes.find((c) => c.id === newTimetableClassId);
-    const hasClassArmId = selectedClass?.classArmId;
-
+    // Arm-based classes (primary/secondary) are saved by arm; older plain classes by class.
+    const cls = classes.find((c) => c.id === classId);
+    setStartingClassId(classId);
     try {
-      // Create master schedule for the selected class in a single request
       await createMasterSchedule({
         schoolId,
         data: {
-          termId: newTimetableTermId,
-          // Use classArmId if the class has one (ClassArm-based), otherwise use classId
-          ...(hasClassArmId
-            ? { classArmId: newTimetableClassId }
-            : { classId: newTimetableClassId }
-          ),
-          periods: periods.map(p => ({
-            dayOfWeek: p.dayOfWeek,
-            startTime: p.startTime,
-            endTime: p.endTime,
-            type: p.type as any,
-          })),
+          termId,
+          ...(cls?.classArmId ? { classArmId: classId } : { classId }),
+          periods,
         },
       }).unwrap();
-
-      toast.success('Timetable created successfully');
-      setShowCreateModal(false);
-      setNewTimetableClassId('');
-      setNewTimetableTermId('');
-      refetchTimetables();
+      await refetchTimetables();
+      setStartPrompt(null);
+      setSelectedClassId(classId);
     } catch (error: any) {
-      toast.error(error?.data?.message || 'Failed to create timetable');
+      toast.error(error?.data?.message || 'Could not start this timetable');
+    } finally {
+      setStartingClassId(null);
     }
   };
 
@@ -330,12 +435,59 @@ export default function TimetablesPage() {
     teacherId?: string  // NEW: Teacher ID for SECONDARY schools
   ) => {
     if (!schoolId || !selectedClassId || !termId) return;
+    // An option block placed as a lesson (`block:<id>`): no subject or teacher of its own
+    const blockId = subjectId?.startsWith(BLOCK_ID_PREFIX) ? subjectId.slice(BLOCK_ID_PREFIX.length) : null;
 
     try {
+      if (slot.periodData && blockId) {
+        await updatePeriod({ schoolId, periodId: slot.periodData.id, data: { optionBlockId: blockId } }).unwrap();
+        return;
+      }
+      if (!slot.periodData && blockId) {
+        await createPeriod({
+          schoolId,
+          data: {
+            dayOfWeek: slot.dayOfWeek,
+            startTime: slot.period.startTime,
+            endTime: slot.period.endTime,
+            type: 'LESSON' as PeriodType,
+            optionBlockId: blockId,
+            ...(selectedClass?.classArmId ? { classArmId: selectedClassId } : { classId: selectedClassId }),
+            termId,
+          },
+        }).unwrap();
+        await refetchTimetable();
+        refetchTimetables();
+        return;
+      }
       if (slot.periodData) {
         // For Free Period, explicitly pass null to clear the subject/course
         // undefined means "don't change", null means "clear it"
         const isFreeperiod = subjectId === undefined && courseId === undefined;
+
+        // Show the change straight away; the server confirms in the background.
+        const periodId = slot.periodData.id;
+        const subjectRow = subjectId ? subjects.find((x) => x.id === subjectId) : undefined;
+        const teacherRow = teacherId
+          ? subjectRow?.teachers?.find((t) => t.id === teacherId) ?? teachers.find((t) => t.id === teacherId)
+          : undefined;
+        const patch = dispatch(
+          schoolAdminApi.util.updateQueryData('getTimetableForClass', { schoolId, classId: selectedClassId, termId }, (draft) => {
+            const p = draft.data?.find((x) => x.id === periodId);
+            if (!p) return;
+            if (currentType === 'TERTIARY') {
+              p.courseId = isFreeperiod ? undefined : courseId;
+              p.courseName = isFreeperiod ? undefined : courses.find((c) => c.id === courseId)?.name;
+            } else {
+              p.subjectId = isFreeperiod ? undefined : subjectId;
+              p.subjectName = isFreeperiod ? undefined : subjectRow?.name;
+            }
+            if (currentType === 'SECONDARY') {
+              p.teacherId = isFreeperiod ? undefined : teacherId;
+              p.teacherName = teacherRow ? `${teacherRow.firstName} ${teacherRow.lastName}`.trim() : undefined;
+            }
+          }),
+        );
 
         await updatePeriod({
           schoolId,
@@ -355,7 +507,10 @@ export default function TimetablesPage() {
             startTime: slot.periodData.startTime,
             endTime: slot.periodData.endTime,
           },
-        }).unwrap();
+        }).unwrap().catch((e) => {
+          patch.undo();
+          throw e;
+        });
         if (
           policies.timetable.roomCapacityWarningEnabled &&
           slot.periodData.roomId
@@ -368,7 +523,8 @@ export default function TimetablesPage() {
             });
           }
         }
-        toast.success('Period updated successfully');
+        // The update refreshes timetables by itself (cache tags); no extra reload or toast needed.
+        return;
       } else {
         // Check if the selected class has a classArmId (ClassArm-based class)
         const hasClassArmId = selectedClass?.classArmId;
@@ -455,15 +611,29 @@ export default function TimetablesPage() {
    */
   const handleTeacherSelectionNeeded = useCallback((request: TeacherSelectionState) => {
     if (request.teachers.length === 0) {
-      // No teachers - show warning
-      toast.error(
-        `No teachers assigned to "${request.subject.name}". Add teachers in the Subjects page first.`,
-        { duration: 5000 }
-      );
+      // Nobody teaches it yet: place the lesson anyway, the cell asks for a teacher later.
+      void handlePeriodUpdate(request.slot, request.subject.id, undefined, undefined);
       return;
     }
     setTeacherSelectionState(request);
-  }, []);
+  }, [handlePeriodUpdate]);
+
+  // Teachers already in another class at the chosen time (they can't be in two places)
+  const busyTeachers = useMemo(() => {
+    const out: Record<string, string> = {};
+    if (!teacherSelectionState) return out;
+    const { dayOfWeek, period } = teacherSelectionState.slot;
+    for (const [classId, periods] of Object.entries(timetablesByClass)) {
+      if (classId === selectedClassId) continue;
+      for (const p of periods as TimetablePeriod[]) {
+        if (p.type !== 'LESSON' || !p.teacherId || p.dayOfWeek !== dayOfWeek) continue;
+        if (p.startTime < period.endTime && p.endTime > period.startTime) {
+          out[p.teacherId] = classes.find((c) => c.id === classId)?.name ?? 'another class';
+        }
+      }
+    }
+    return out;
+  }, [teacherSelectionState, timetablesByClass, selectedClassId, classes]);
 
   /**
    * Handle teacher selection from popup
@@ -486,19 +656,18 @@ export default function TimetablesPage() {
         // Only the current period needs updating
         await handlePeriodUpdate(slot, subject.id, undefined, teacherId);
       } else {
-        // Update all periods with this subject
-        let updatedCount = 0;
-        for (const period of periodsToUpdate) {
-          try {
-            await updatePeriod({
-              schoolId,
-              periodId: period.id,
-              data: { teacherId },
-            }).unwrap();
-            updatedCount++;
-          } catch (error) {
-            console.error(`Failed to update period ${period.id}:`, error);
-          }
+        // Update every lesson of this subject at once (one round trip each, in parallel)
+        const results = await Promise.allSettled(
+          periodsToUpdate.map((period) =>
+            updatePeriod({ schoolId, periodId: period.id, data: { teacherId } }).unwrap(),
+          ),
+        );
+        const updatedCount = results.filter((r) => r.status === 'fulfilled').length;
+        const failed = results.length - updatedCount;
+        if (failed > 0) {
+          const first = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+          const msg = (first?.reason as { data?: { message?: string } })?.data?.message;
+          toast.error(msg ? `${failed} lesson${failed === 1 ? '' : 's'} not changed: ${msg}` : `${failed} lesson${failed === 1 ? '' : 's'} could not be changed`);
         }
 
         // Also update the current slot if it's new (no periodId)
@@ -506,7 +675,7 @@ export default function TimetablesPage() {
           await handlePeriodUpdate(slot, subject.id, undefined, teacherId);
         }
 
-        toast.success(`Assigned teacher to ${updatedCount + 1} ${subject.name} periods`);
+        if (updatedCount > 0) toast.success(`Teacher set for ${updatedCount} ${subject.name} lesson${updatedCount === 1 ? '' : 's'}`);
         await refetchTimetable();
       }
     } else {
@@ -620,7 +789,7 @@ export default function TimetablesPage() {
     courseId?: string;
     teacherId?: string;
     type: 'LESSON' | 'BREAK' | 'LUNCH' | 'ASSEMBLY';
-  }>) => {
+  }>, opts?: { notify: boolean }) => {
     if (!schoolId || !selectedClassId || !termId) return;
 
     const selectedClass = classes.find((c) => c.id === selectedClassId);
@@ -636,14 +805,19 @@ export default function TimetablesPage() {
             ? { classArmId: selectedClassId }
             : { classId: selectedClassId }
           ),
+          notify: opts?.notify ?? false,
           periods: periods.map((p) => ({
             dayOfWeek: p.dayOfWeek,
             startTime: p.startTime,
             endTime: p.endTime,
             type: p.type as PeriodType,
-            subjectId: currentType !== 'TERTIARY' ? p.subjectId || undefined : undefined,
+            ...(p.subjectId?.startsWith(BLOCK_ID_PREFIX)
+              ? { optionBlockId: p.subjectId.slice(BLOCK_ID_PREFIX.length) }
+              : {
+                  subjectId: currentType !== 'TERTIARY' ? p.subjectId || undefined : undefined,
+                  teacherId: p.teacherId || undefined,
+                }),
             courseId: currentType === 'TERTIARY' ? p.courseId || undefined : undefined,
-            teacherId: p.teacherId || undefined,
           })),
         },
       }).unwrap();
@@ -653,17 +827,141 @@ export default function TimetablesPage() {
       await refetchTimetable();
       refetchTimetables();
     } catch (error: any) {
-      if (error?.status === 409) {
-        toast.error(error?.data?.message || 'Conflict detected');
-      } else {
-        toast.error(error?.data?.message || 'Failed to save timetable');
-      }
+      // The editor shows this next to Save (a toast would sit behind it)
+      throw new Error(error?.data?.message || 'Could not save the timetable. Try again.');
     }
   };
 
   const selectedTerm = allTerms.find((t) => t.id === termId);
+  // Earlier terms are kept for reference (view only); later terms can be planned ahead.
+  const activeTerm = allTerms.find((t) => t.id === activeTermId);
+  const termOrder = (t?: { startDate?: string | Date | null }) => (t?.startDate ? new Date(t.startDate).getTime() : NaN);
+  const viewingOtherTerm = !!activeTermId && termId !== activeTermId;
+  const termEnded = (t?: { status?: string }) => t?.status === 'COMPLETED' || t?.status === 'ARCHIVED';
+  const viewingPastTerm =
+    termEnded(selectedTerm) ||
+    (viewingOtherTerm && !(termOrder(selectedTerm) > termOrder(activeTerm))); // unknown dates: treat as past
+  const planningAhead = viewingOtherTerm && !viewingPastTerm;
+  const termLabel = selectedTerm ? `${selectedTerm.sessionName} · ${selectedTerm.name}` : 'this term';
+
+  // The term just before this one: offered as a starting point when classes here have no timetable yet
+  const previousTerm = useMemo(() => {
+    const at = termOrder(selectedTerm);
+    if (Number.isNaN(at)) return null;
+    return allTerms.filter((t) => termOrder(t) < at).sort((a, b) => termOrder(b) - termOrder(a))[0] ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allTerms, selectedTerm]);
+  const notStartedCount = classes.filter((c) => !(timetablesByClass[c.id]?.length)).length;
+  const startedCount = classes.length - notStartedCount;
+  const mightCopy = !!previousTerm && canWrite && !viewingPastTerm && notStartedCount > 0 && !dismissedCopy[termId];
+  const { data: previousTimetablesResponse } = useGetTimetablesForSchoolTypeQuery(
+    { schoolId: schoolId!, schoolType: currentType || undefined, termId: previousTerm?.id },
+    { skip: !schoolId || !mightCopy },
+  );
+  // Only classes that had a timetable last term and have none here yet: nothing else would be copied
+  const previousCount = Object.entries(previousTimetablesResponse?.data ?? {}).filter(
+    ([id, p]) => (p as unknown[])?.length > 0 && !(timetablesByClass[id]?.length),
+  ).length;
+
+  useEffect(() => {
+    try {
+      setDismissedCopy(JSON.parse(localStorage.getItem('timetables:copy-dismissed') || '{}'));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const dismissCopy = () => {
+    const next = { ...dismissedCopy, [termId]: true as const };
+    setDismissedCopy(next);
+    try {
+      localStorage.setItem('timetables:copy-dismissed', JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  };
+  const copyFromPrevious = async () => {
+    if (!schoolId || !previousTerm || !termId) return;
+    try {
+      const res = await copyTermTimetables({
+        schoolId,
+        fromTermId: previousTerm.id,
+        toTermId: termId,
+        schoolType: currentType || undefined,
+      }).unwrap();
+      const { classesCopied, classesSkipped, teachersCleared } = res.data;
+      const kept = classesSkipped ? ` ${classesSkipped} kept their own.` : '';
+      const cleared = teachersCleared ? ` ${teachersCleared} lesson${teachersCleared === 1 ? '' : 's'} need a teacher again (they would have clashed, or the teacher has left).` : '';
+      toast.success(`Copied ${classesCopied} timetable${classesCopied === 1 ? '' : 's'}.${kept}${cleared}`, { duration: 6000 });
+      refetchTimetables();
+    } catch (e) {
+      toast.error((e as { data?: { message?: string } })?.data?.message ?? 'Could not copy the timetables.');
+    }
+  };
+
+  const fillAll = async (mode: FillAllMode) => {
+    if (!schoolId || !termId) return;
+    try {
+      const res = await applyCurateAll({
+        schoolId,
+        termId,
+        mode,
+        targets: classes.map((c) => (c.classArmId ? { classArmId: c.id } : { classId: c.id })),
+      }).unwrap();
+      const { filled, skipped } = res.data;
+      const noTeacher = filled.reduce((n, f) => n + f.withoutTeacher, 0);
+      setShowFillAll(false);
+      toast.success(
+        `Filled ${filled.length} timetable${filled.length === 1 ? '' : 's'}.` +
+          (noTeacher ? ` ${noTeacher} lesson${noTeacher === 1 ? '' : 's'} still need a teacher.` : '') +
+          (skipped.length ? ` Skipped: ${skipped.map((x) => x.label).join(', ')}.` : ''),
+        { duration: 7000 },
+      );
+      refetchTimetables();
+    } catch (e) {
+      const status = (e as { status?: number })?.status;
+      if (status === 403 && !hasLoisAccess) {
+        setShowFillAll(false);
+        setShowLoisUpgrade(true);
+        return;
+      }
+      toast.error((e as { data?: { message?: string } })?.data?.message ?? 'Could not fill the timetables.');
+    }
+  };
+  // The school day is school-wide, so every term that hasn't ended follows it
+  const openTerms = useMemo(
+    () => allTerms.filter((t) => !termEnded(t)).map((t) => ({ id: t.id, label: t.name })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allTerms],
+  );
+  const hasOwnSchoolDay = (policies.bellScheduleTemplates ?? []).some(
+    (t: { schoolType?: string }) => t.schoolType === currentType,
+  );
+  const schoolDayPeriods = useMemo(
+    () => getScheduleFromBellTemplates(currentType, policies.bellScheduleTemplates).periods,
+    [currentType, policies.bellScheduleTemplates],
+  );
+  const schoolDayBounds = useMemo(() => {
+    const sorted = [...schoolDayPeriods].sort((a, b) => a.startTime.localeCompare(b.startTime));
+    if (!sorted.length) return undefined;
+    return { start: sorted[0].startTime, end: sorted.reduce((m, p) => (p.endTime > m ? p.endTime : m), sorted[0].endTime) };
+  }, [schoolDayPeriods]);
   const isClassTabLoading =
     isLoadingSchool || isLoadingActiveSession || (!!termId && isLoadingTimetables);
+
+  // Classes you can flip between inside the open timetable
+  const openableClasses = useMemo(
+    () =>
+      classes
+        .filter((c) => (timetablesByClass[c.id]?.length ?? 0) > 0 || c.id === selectedClassId)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+    [classes, timetablesByClass, selectedClassId],
+  );
+  const openIndex = openableClasses.findIndex((c) => c.id === selectedClassId);
+  const openStatus = useMemo(() => {
+    if (!timetable.length) return null;
+    const lessons = timetable.filter((p) => p.type === 'LESSON');
+    return { slots: lessons.length, placed: lessons.filter((p) => p.subjectId || p.courseId || p.optionBlockId).length };
+  }, [timetable]);
 
   const closeTimetableModal = () => {
     setSelectedClassId('');
@@ -703,31 +1001,28 @@ export default function TimetablesPage() {
                 <HelpVideoButton tutorial="timetables" />
               </div>
               <p className="text-light-text-secondary dark:text-dark-text-secondary mt-1" style={{ fontSize: 'var(--text-page-subtitle)' }}>
-                Manage class schedules and exam timetables for {currentType || 'your school'}
+                Each class&apos;s week of lessons, and exam timetables.
               </p>
             </div>
             {activeTab === 'class' && (
-              <div className="flex items-center gap-2 shrink-0">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowHistory(!showHistory)}
-                  className={`h-8 px-3 text-xs ${showHistory ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/20' : ''}`}
-                >
-                  <Clock className="h-3.5 w-3.5 mr-1.5" />
-                  {showHistory ? 'Current Term' : 'History'}
-                </Button>
-                <PermissionGate resource={PermissionResource.TIMETABLES} type={PermissionType.WRITE}>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => setShowCreateModal(true)}
-                    className="h-8 px-3 text-xs whitespace-nowrap"
-                  >
-                    <Plus className="h-3.5 w-3.5 mr-1.5" />
-                    Create Timetable
+              <div className="flex shrink-0 items-center gap-2">
+                {canEditDay && currentType && (
+                  <Button variant="secondary" size="sm" onClick={() => setShowSchoolDay(true)}>
+                    <Settings className="mr-1.5 h-4 w-4" />
+                    School day
                   </Button>
-                </PermissionGate>
+                )}
+                <TimetablePrintMenu
+                  classes={classes.map((c) => ({ id: c.id, name: c.name }))}
+                  timetablesByClass={timetablesByClass}
+                  selectedClassId={selectedClassId}
+                  schoolName={schoolResponse?.data?.name}
+                  termLabel={selectedTerm ? `${selectedTerm.name} · ${selectedTerm.sessionName ?? ''}`.replace(/ · $/, '') : undefined}
+                  days={workingDays.length ? workingDays : (['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'] as DayOfWeek[])}
+                />
+                {allTerms.length > 1 && (
+                  <TermPicker terms={allTerms} value={termId} currentTermId={activeTermId} onChange={setSelectedTermId} />
+                )}
               </div>
             )}
           </div>
@@ -764,97 +1059,64 @@ export default function TimetablesPage() {
           </div>
         ) : (
           <>
-            {showHistory && (
-              <div className="flex justify-end mb-4">
-                <Select
-                  value={termId}
-                  onChange={(e) => setSelectedTermId(e.target.value || activeTermId || '')}
-                  inline
-                  wrapperClassName="w-auto min-w-[300px]"
-                  leftIcon={<Calendar className="h-4 w-4 text-light-text-muted dark:text-dark-text-muted" />}
-                >
-                  {allTerms.map((term) => (
-                    <option key={term.id} value={term.id}>
-                      {term.sessionName} - {term.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+            {(viewingPastTerm || planningAhead) && (
+              <p className="mb-3 rounded-xl bg-black/[0.03] px-3 py-2 text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-small)' }}>
+                {viewingPastTerm
+                  ? `You are looking at ${termLabel}. Timetables from earlier terms are kept for reference and can't be changed.`
+                  : `You are planning ${selectedTerm ? `${selectedTerm.sessionName} · ${selectedTerm.name}` : 'a later term'} ahead. Changes here don't touch this term's timetables.`}
+              </p>
             )}
-            <AnimatedList className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-              {classesWithTimetables.map((cls) => {
-                const classTimetable = timetablesByClass[cls.id] || [];
-                return (
-                  <Card
-                    key={cls.id}
-                    className="cursor-pointer transition-all duration-200 hover:shadow-lg hover:border-blue-200 dark:hover:border-blue-800"
-                    onClick={() => setSelectedClassId(cls.id)}
-                  >
-                    <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <CardTitle>{cls.name}</CardTitle>
-                        <BookOpen className="h-5 w-5 text-light-text-muted dark:text-dark-text-muted" />
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-3">
-                        <div className="flex items-center text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-small)' }}>
-                          <Clock className="h-4 w-4 mr-2" />
-                          {classTimetable.length} periods
-                        </div>
-                        <div className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400" style={{ fontSize: 'var(--text-small)' }}>
-                          <MousePointerClick className="h-3.5 w-3.5" />
-                          <span>Click to view timetable</span>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedClassId(cls.id);
-                            }}
-                          >
-                            View Timetable
-                          </Button>
-                          <PermissionGate resource={PermissionResource.TIMETABLES} type={PermissionType.WRITE}>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setDeleteConfirmModal({
-                                  classId: cls.id,
-                                  className: cls.name,
-                                  termId,
-                                });
-                              }}
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </PermissionGate>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-              {classesWithTimetables.length === 0 && (
-                <div className="col-span-full">
-                  <Card>
-                    <CardContent className="py-12 text-center">
-                      <EmptyStateIcon type="statistics" />
-                      <p className="text-light-text-secondary dark:text-dark-text-secondary mb-4" style={{ fontSize: 'var(--text-body)' }}>
-                        {selectedTerm
-                          ? `No timetables generated yet for ${selectedTerm.sessionName} - ${selectedTerm.name}`
-                          : 'No timetables generated yet'}
-                      </p>
-                    </CardContent>
-                  </Card>
-                </div>
+            {classes.length === 0 ? (
+              <div className="rounded-2xl border border-[var(--light-border)] bg-white py-12 text-center">
+                <EmptyStateIcon type="statistics" />
+                <p className="mb-4 text-light-text-secondary" style={{ fontSize: 'var(--text-body)' }}>
+                  Add classes first. Each class gets its own timetable.
+                </p>
+                <Link href="/dashboard/school/courses">
+                  <Button variant="secondary" size="sm">Go to classes</Button>
+                </Link>
+              </div>
+            ) : (
+              <>
+              {mightCopy && previousTerm && previousCount > 0 && (
+                <CopyFromTermCard
+                  fromLabel={`${previousTerm.sessionName === selectedTerm?.sessionName ? '' : `${previousTerm.sessionName} · `}${previousTerm.name}`}
+                  toLabel={selectedTerm?.name ?? 'this term'}
+                  classCount={previousCount}
+                  isCopying={isCopyingTerm}
+                  onCopy={() => void copyFromPrevious()}
+                  onDismiss={dismissCopy}
+                />
               )}
-            </AnimatedList>
+              <TimetableClassList
+                classes={classes}
+                timetablesByClass={timetablesByClass}
+                weeklyTargetByLevel={weeklyTargetByLevel}
+                showTeachers={currentType === 'SECONDARY'}
+                canWrite={canWrite && !viewingPastTerm}
+                startingId={startingClassId}
+                highlightId={highlightClassId}
+                onOpen={setSelectedClassId}
+                onStart={(id) => void startTimetable(id)}
+                view={classView}
+                toolbar={
+                  <div className="flex shrink-0 items-center gap-2">
+                    {canWrite && !viewingPastTerm && classes.length > 1 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => (hasLoisAccess ? setShowFillAll(true) : setShowLoisUpgrade(true))}
+                      >
+                        Fill every class
+                        {!hasLoisAccess && <ProChip className="ml-1.5 text-[10px]" />}
+                      </Button>
+                    )}
+                    <ViewToggle value={classView} onChange={setClassView} className="shrink-0" />
+                  </div>
+                }
+              />
+              </>
+            )}
           </>
         )}
 
@@ -862,44 +1124,62 @@ export default function TimetablesPage() {
           isOpen={!!selectedClassId && !!termId}
           onClose={closeTimetableModal}
           size="full"
-          title={`Timetable for ${selectedClass?.name || 'class'}`}
+          title={
+            <div className="min-w-0">
+              <p className="truncate">{selectedClass?.name || 'Timetable'}</p>
+              <p className="truncate font-normal text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+                {selectedTerm ? `${selectedTerm.sessionName} · ${selectedTerm.name}` : 'This term'}
+                {openStatus ? ` · ${openStatus.placed} of ${openStatus.slots} lessons placed` : ''}
+              </p>
+            </div>
+          }
           contentClassName="p-4 md:p-6"
         >
-          <div className="flex flex-wrap items-center justify-end gap-2 mb-4">
-            <PermissionGate resource={PermissionResource.TIMETABLES} type={PermissionType.WRITE}>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsEditMode(true)}
-                className="px-4 min-w-fit"
-              >
-                <Edit className="h-4 w-4 mr-2" />
-                Edit Timetable
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            {openableClasses.length > 1 ? (
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="icon" aria-label="Previous class" disabled={openIndex <= 0} onClick={() => setSelectedClassId(openableClasses[openIndex - 1].id)}>
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <Select
+                  aria-label="Class"
+                  inline
+                  wrapperClassName="w-auto min-w-[160px]"
+                  value={selectedClassId}
+                  onChange={(e) => setSelectedClassId(e.target.value)}
+                >
+                  {openableClasses.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </Select>
+                <Button variant="ghost" size="icon" aria-label="Next class" disabled={openIndex < 0 || openIndex >= openableClasses.length - 1} onClick={() => setSelectedClassId(openableClasses[openIndex + 1].id)}>
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : <span />}
+            <div className="flex flex-wrap items-center gap-1">
+              {canWrite && !viewingPastTerm && timetable.length > 0 && (
+                <Button variant="ghost" size="sm" onClick={() => setIsEditMode(true)}>
+                  <Edit className="mr-1.5 h-4 w-4" />
+                  Edit whole week
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => router.push(`/dashboard/school/courses/${selectedClassId}`)}>
+                Class page
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setDeleteConfirmModal({
-                    classId: selectedClassId,
-                    className: selectedClass?.name || '',
-                    termId,
-                  });
-                }}
-                className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 px-4 min-w-fit"
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete Timetable
-              </Button>
-            </PermissionGate>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => router.push(`/dashboard/school/courses/${selectedClassId}`)}
-              className="px-4 min-w-fit"
-            >
-              View Class Details
-            </Button>
+              {canWrite && !viewingPastTerm && timetable.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Delete this timetable"
+                  title="Delete this timetable"
+                  onClick={() => setDeleteConfirmModal({ classId: selectedClassId, className: selectedClass?.name || '', termId })}
+                  className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-900/20"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
           </div>
           {isLoadingTimetable ? (
             <div className="py-12 text-center">
@@ -912,53 +1192,43 @@ export default function TimetablesPage() {
             <div className="py-12 text-center">
               <EmptyStateIcon type="statistics" />
               <p className="text-light-text-secondary dark:text-dark-text-secondary mb-4" style={{ fontSize: 'var(--text-body)' }}>
-                No timetable periods found for {selectedClass?.name}.
+                {selectedClass?.name} has no timetable this term.
               </p>
-              <PermissionGate resource={PermissionResource.TIMETABLES} type={PermissionType.WRITE}>
-                <Button
-                  onClick={() => setShowCreateModal(true)}
-                  className="whitespace-nowrap px-4 min-w-fit"
-                >
+              {canWrite && !viewingPastTerm && (
+                <Button onClick={() => void startTimetable(selectedClassId)} disabled={!!startingClassId}>
                   <Plus className="h-4 w-4 mr-2" />
-                  <span className="hidden sm:inline">Create Timetable</span>
-                  <span className="sm:hidden">Create</span>
+                  Start timetable
                 </Button>
-              </PermissionGate>
+              )}
             </div>
           ) : (
             <>
-              <div className="inline-flex items-center gap-2 mb-4 px-3 py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-                <GripVertical className="h-4 w-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
-                <p className="text-blue-700 dark:text-blue-300" style={{ fontSize: 'var(--text-small)' }}>
-                  <span className="font-medium">Tip:</span> Drag subjects from the left panel and drop them onto the timetable slots to assign them.
+              {currentType === 'SECONDARY' && subjectsWithoutTeachers.length > 0 && !viewingPastTerm && (
+                <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-amber-800 dark:text-amber-300" style={{ fontSize: 'var(--text-small)' }}>
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                  <span title={subjectsWithoutTeachers.map((s) => s.name).join(', ')}>
+                    {subjectsWithoutTeachers.length === 1
+                      ? `${subjectsWithoutTeachers[0].name} has nobody to teach it yet.`
+                      : `${subjectsWithoutTeachers.length} subjects for this class have nobody to teach them yet.`}
+                  </span>
+                  <Link href="/dashboard/school/subjects?view=teachers" className="font-medium underline underline-offset-2 hover:no-underline">
+                    Choose who teaches
+                  </Link>
                 </p>
-              </div>
-              {currentType === 'SECONDARY' && subjectsWithoutTeachers.length > 0 && (
-                <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-medium text-amber-800 dark:text-amber-300" style={{ fontSize: 'var(--text-body)' }}>
-                        Some subjects have no teachers assigned
-                      </p>
-                      <p className="text-amber-700 dark:text-amber-400 mt-1" style={{ fontSize: 'var(--text-small)' }}>
-                        {subjectsWithoutTeachers.map(s => s.name).join(', ')}
-                      </p>
-                      <Link
-                        href="/dashboard/school/subjects"
-                        className="text-amber-700 dark:text-amber-400 underline hover:no-underline mt-1 inline-block"
-                        style={{ fontSize: 'var(--text-small)' }}
-                      >
-                        Go to Subjects page to add teachers →
-                      </Link>
-                    </div>
-                  </div>
-                </div>
               )}
 
               <TimetableBuilder
                 schoolType={currentType}
-                subjects={subjects.map((s) => {
+                subjects={[...levelBlocks.map((b) => ({
+                  id: `${BLOCK_ID_PREFIX}${b.id}`,
+                  name: b.name,
+                  code: undefined,
+                  type: 'subject' as const,
+                  levelStream: undefined,
+                  agoraLevelStreams: undefined,
+                  classLevelName: undefined,
+                  streamChip: null,
+                })), ...subjects.map((s) => {
                   const stream = subjectStreamFromSchoolSubject(s);
                   return {
                     id: s.id,
@@ -971,11 +1241,15 @@ export default function TimetablesPage() {
                     streamChip:
                       classStream && stream !== 'ALL' && stream !== classStream
                         ? streamChipLabel(stream)
-                        : null,
+                        : blockedSubject.has(s.id)
+                          ? `In ${blockedSubject.get(s.id)}`
+                          : trackFilter && trackFilter.electives.has(s.id) && !trackFilter.mine.has(s.id)
+                            ? 'Other track'
+                            : null,
                   };
-                })}
+                })]}
                 courses={courses.map((c) => ({ id: c.id, name: c.name, code: c.code, type: 'course' as const }))}
-                timetable={timetable}
+                timetable={timetableView}
                 classArmId={''}
                 termId={termId}
                 schoolId={schoolId}
@@ -993,6 +1267,7 @@ export default function TimetablesPage() {
                   agoraLevelStreams: s.agoraLevelStreams,
                   classLevelName: s.classLevelName,
                   teachers: s.teachers,
+                  assignedTeacherId: assignedBySubject.get(s.id)?.id,
                 })) : undefined}
                 autoFillSubjects={offeredSubjects.map((s) => ({
                   id: s.id,
@@ -1005,10 +1280,12 @@ export default function TimetablesPage() {
                   name: s.name,
                   code: s.code,
                   type: 'subject' as const,
-                  teachers: s.teachers,
+                  teachers: teachersFor(s),
                 })) : undefined}
                 classStream={classStream}
                 classLevelName={classLevelName}
+                lessonTargets={lessonTargets}
+                readOnly={viewingPastTerm || !canWrite}
                 onTeacherSelectionNeeded={currentType === 'SECONDARY' ? handleTeacherSelectionNeeded : undefined}
                 onEditPeriodTeacher={currentType === 'SECONDARY' ? handleEditPeriodTeacher : undefined}
               />
@@ -1017,8 +1294,11 @@ export default function TimetablesPage() {
         </Modal>
         {isEditMode && selectedClassId && (
           <EditableTimetableTable
-            timetable={timetable}
-            subjects={subjects}
+            timetable={timetableView}
+            subjects={[
+              ...levelBlocks.map((b) => ({ id: `${BLOCK_ID_PREFIX}${b.id}`, name: b.name } as (typeof subjects)[number])),
+              ...subjects,
+            ]}
             courses={courses}
             schoolType={currentType}
             workingDays={workingDays}
@@ -1028,151 +1308,67 @@ export default function TimetablesPage() {
             schoolId={schoolId}
             classId={selectedClassId}
             termId={termId}
+            assignedTeacherBySubject={assignedTeacherIds}
+            schoolDay={schoolDayBounds}
+            canNotify={selectedTerm?.status === 'ACTIVE'}
+              isClosed={(start, end, day) => {
+                const p = schoolDayPeriods.find((x) => x.startTime === start && x.endTime === end);
+                return !!p && !runsOnDay(p, day);
+              }}
             onSave={handleBulkSave}
             onClose={() => setIsEditMode(false)}
             isLoading={isUpdating || isReplacing}
           />
         )}
 
-        {/* Create Timetable Modal */}
-        {showCreateModal && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <FadeInUp from={{ opacity: 0, scale: 0.95 }} to={{ opacity: 1, scale: 1 }} duration={0.25} className="bg-white dark:bg-dark-surface rounded-lg p-6 max-w-md w-full mx-4">
-              <p className="font-medium text-light-text-secondary dark:text-dark-text-secondary mb-4" style={{ fontSize: 'var(--text-section-title)' }}>
-                Create New Timetable
-              </p>
-              <div className="space-y-4">
-                {/* Classes Selection */}
-                {isLoadingClasses || isFetchingClasses ? (
-                  <div className="flex items-center gap-2 py-3 text-light-text-secondary dark:text-dark-text-secondary">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span style={{ fontSize: 'var(--text-small)' }}>Loading classes...</span>
-                  </div>
-                ) : classes.length === 0 ? (
-                  <div className="p-4 border border-yellow-500/30 dark:border-yellow-500/30 rounded-lg bg-yellow-50/50 dark:bg-yellow-900/10">
-                    <div className="flex items-start gap-3">
-                      <Info className="h-5 w-5 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
-                      <div className="flex-1">
-                        <p className="font-medium text-yellow-800 dark:text-yellow-300 mb-1" style={{ fontSize: 'var(--text-body)' }}>
-                          No Classes Available
-                        </p>
-                        <p className="text-yellow-700 dark:text-yellow-400 mb-3" style={{ fontSize: 'var(--text-small)' }}>
-                          You need to create or generate classes before creating a timetable.
-                        </p>
-                        <Link href="/dashboard/school/courses">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-yellow-700 dark:text-yellow-300 hover:bg-yellow-100 dark:hover:bg-yellow-900/20"
-                          >
-                            <GraduationCap className="h-4 w-4 mr-2" />
-                            Go to Classes
-                          </Button>
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <Select
-                      label="Select Class"
-                      value={newTimetableClassId}
-                      onChange={(e) => setNewTimetableClassId(e.target.value)}
-                      required
-                    >
-                      <option value="">Select a class...</option>
-                      {classes.map((cls) => (
-                        <option key={cls.id} value={cls.id}>
-                          {cls.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                )}
-
-                {/* Terms Selection - Now auto-selected and hidden */}
-                {allTerms.length === 0 || !activeTermId ? (
-                  <div className="p-4 border border-blue-500/30 dark:border-blue-500/30 rounded-lg bg-blue-50/50 dark:bg-blue-900/10">
-                    <div className="flex items-start gap-3">
-                      <Calendar className="h-5 w-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
-                      <div className="flex-1">
-                        <p className="font-medium text-blue-800 dark:text-blue-300 mb-1" style={{ fontSize: 'var(--text-body)' }}>
-                          No Active Term Available
-                        </p>
-                        <p className="text-blue-700 dark:text-blue-400 mb-3" style={{ fontSize: 'var(--text-small)' }}>
-                          You need to start a session and term before creating a timetable. Please go to your school overview to manage sessions.
-                        </p>
-                        <Link href="/dashboard/school/overview">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/20"
-                          >
-                            <Calendar className="h-4 w-4 mr-2" />
-                            Go to Overview
-                          </Button>
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-4 border border-blue-100 dark:border-blue-900/30 rounded-lg bg-blue-50/30 dark:bg-blue-900/5">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-full">
-                        <Calendar className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                      </div>
-                      <div>
-                        <p className="text-xs text-light-text-secondary dark:text-dark-text-secondary font-medium uppercase tracking-wider">
-                          Current Term
-                        </p>
-                        <p className="font-semibold text-blue-700 dark:text-blue-300">
-                          {allTerms.find(t => t.id === activeTermId)?.sessionName} - {allTerms.find(t => t.id === activeTermId)?.name}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex gap-3 pt-4">
-                  <Button
-                    variant="primary"
-                    onClick={handleCreateTimetable}
-                    disabled={isCreatingMaster || !newTimetableClassId || !newTimetableTermId || classes.length === 0 || allTerms.length === 0}
-                    className="flex-1"
-                  >
-                    {isCreatingMaster ? (
-                      <>
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Creating...
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="h-4 w-4 mr-2" />
-                        Create
-                      </>
-                    )}
-                  </Button>
-                  <Button variant="ghost" onClick={() => setShowCreateModal(false)}>
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            </FadeInUp>
-          </div>
-        )}
+        <ConfirmModal
+          isOpen={!!startPrompt}
+          onClose={() => setStartPrompt(null)}
+          onConfirm={() => { if (startPrompt) void startTimetable(startPrompt.id); }}
+          title={`Start a timetable for ${startPrompt?.name ?? 'this class'}?`}
+          message="We'll lay out an empty week using your school's bell times. Then drag subjects in, or let Lois fill it."
+          confirmText="Start timetable"
+          cancelText="Not now"
+          isLoading={!!startingClassId}
+        />
 
         {/* Delete Confirmation Modal */}
         <ConfirmModal
           isOpen={!!deleteConfirmModal}
           onClose={() => setDeleteConfirmModal(null)}
           onConfirm={handleDeleteTimetable}
-          title="Delete Timetable"
-          message={`Are you sure you want to delete the timetable for ${deleteConfirmModal?.className}? This will remove all ${timetablesByClass[deleteConfirmModal?.classId || '']?.length || 0} periods and cannot be undone.`}
-          confirmText="Delete Timetable"
+          title={`Delete ${deleteConfirmModal?.className ?? 'this'} timetable?`}
+          message={`This clears the whole week for ${deleteConfirmModal?.className}, including the ${
+            (timetablesByClass[deleteConfirmModal?.classId || ''] ?? []).filter((p) => p.type === 'LESSON' && (p.subjectId || p.courseId || p.optionBlockId)).length
+          } lessons already placed. It can't be undone; you'd start the week again.`}
+          confirmText="Delete timetable"
           cancelText="Cancel"
           variant="danger"
           isLoading={isDeletingTimetable}
         />
+
+        {currentType && schoolId && (
+          <SchoolDayEditor
+            isOpen={showSchoolDay}
+            onClose={() => setShowSchoolDay(false)}
+            schoolId={schoolId}
+            schoolType={currentType}
+            periods={schoolDayPeriods}
+            isSaved={hasOwnSchoolDay}
+            workingDays={workingDays.length ? workingDays : undefined}
+            terms={openTerms}
+          />
+        )}
+        <FillAllModal
+          isOpen={showFillAll}
+          onClose={() => setShowFillAll(false)}
+          termLabel={termLabel}
+          classCount={classes.length}
+          startedCount={startedCount}
+          isFilling={isFillingAll}
+          onConfirm={(mode) => void fillAll(mode)}
+        />
+        <LoisAutoFillUpgradeModal isOpen={showLoisUpgrade} onClose={() => setShowLoisUpgrade(false)} scope="all" />
 
         {/* SECONDARY: Teacher Selection Popup */}
         {teacherSelectionState && (
@@ -1184,6 +1380,9 @@ export default function TimetablesPage() {
               endTime: teacherSelectionState.slot.period.endTime,
             }}
             teachers={teacherSelectionState.teachers}
+            busy={busyTeachers}
+            caps={teacherCaps}
+            currentTeacherId={teacherSelectionState.slot.periodData?.teacherId ?? null}
             onSelect={handleTeacherSelect}
             onCancel={() => setTeacherSelectionState(null)}
             isLoading={isCreating || isUpdating}

@@ -1,17 +1,13 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Alert } from '@/components/ui/Alert';
-import { FadeInUp } from '@/components/ui/FadeInUp';
-import { BookOpen, Plus, Users, GraduationCap, Calendar, Loader2, Grid3x3, List, Edit, Trash2 } from 'lucide-react';
-import { EmptyStateIcon } from '@/components/ui/EmptyStateIcon';
-import { AutoGenerateButton } from '@/components/ui/AutoGenerateButton';
+import { motion } from 'framer-motion';
+import { ChevronLeft, ChevronRight, Layers, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { PermissionGate } from '@/components/permissions/PermissionGate';
 import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
 import { useSchoolType } from '@/hooks/useSchoolType';
@@ -31,6 +27,7 @@ import { CreateClassModal } from '@/components/modals/CreateClassModal';
 import { DeleteClassModal } from '@/components/modals/DeleteClassModal';
 import { EditClassModal } from '@/components/modals/EditClassModal';
 import { GenerateClassesModal } from '@/components/modals/GenerateClassesModal';
+import { RemoveClassArmModal } from '@/components/modals/RemoveClassArmModal';
 import { TertiaryDepartments } from '@/components/tertiary/TertiaryDepartments';
 import toast from 'react-hot-toast';
 import { useGetSchoolSettingsQuery } from '@/lib/store/api/schoolSettingsApi';
@@ -39,8 +36,10 @@ export default function ClassesPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showAddClass, setShowAddClass] = useState(false);
+  const [addArmFor, setAddArmFor] = useState<{ levelId?: string; arm?: string } | null>(null);
+  // Arms just removed, hidden at once; students they had show on the arm they moved to until the refetch lands.
+  const [removed, setRemoved] = useState<{ base: unknown; ids: Set<string>; extra: Record<string, number> }>({ base: null, ids: new Set(), extra: {} });
   const [showGenerateModal, setShowGenerateModal] = useState(false);
   const [deleteModal, setDeleteModal] = useState<{
     isOpen: boolean;
@@ -106,7 +105,15 @@ export default function ClassesPage() {
     { skip: !schoolId || !isPrimaryOrSecondary }
   );
 
-  const classes = classesResponse?.data || [];
+  // Until the refetch lands (it can take a few seconds), apply removals locally.
+  // The adjustments belong to the response they were made on, so a fresh one drops them.
+  const classes = useMemo(() => {
+    const list = classesResponse?.data || [];
+    if (removed.base !== classesResponse) return list;
+    return list
+      .filter((c: Class) => !removed.ids.has(c.id))
+      .map((c: Class) => (removed.extra[c.id] ? { ...c, studentsCount: (c.studentsCount ?? 0) + removed.extra[c.id] } : c));
+  }, [classesResponse, removed]);
   const isTypeLoading = isFetchingClasses && !classesResponse;
 
   useEffect(() => {
@@ -173,7 +180,7 @@ export default function ClassesPage() {
 
     try {
       await deleteClass({ schoolId, classId: deleteModal.classId, forceDelete }).unwrap();
-      toast.success(`${deleteModal.isClassArm ? 'ClassArm' : 'Class'} deleted successfully`);
+      toast.success(`${deleteModal.className} deleted`);
       setDeleteModal({ isOpen: false, classId: '', className: '' });
     } catch (error: any) {
       throw error; // Let the modal handle the error display
@@ -188,7 +195,7 @@ export default function ClassesPage() {
       classId: editModal.classId,
       classData: { name: newName },
     }).unwrap();
-    toast.success('Class name updated successfully');
+    toast.success('Class renamed');
     setEditModal({ isOpen: false, classId: '', currentName: '' });
   };
 
@@ -243,296 +250,207 @@ export default function ClassesPage() {
     );
   }
 
+  const sectionLabel = SECTION_LABEL[currentType] ?? 'your school';
+  const roleWord = currentType === 'SECONDARY' ? 'form teacher' : 'class teacher';
+  const levels = groupByLevel(filteredClasses);
+  const totalStudents = classes.reduce((n: number, c: Class) => n + (c.studentsCount || 0), 0);
+  const withTeacher = classes.filter((c: Class) => c.teachers?.some((t) => t.isPrimary)).length;
+  const levelCount = groupByLevel(classes).length;
+
   return (
     <ProtectedRoute roles={['SCHOOL_ADMIN']}>
       <div className="w-full">
         {/* Header */}
-        <FadeInUp from={{ opacity: 0, y: -20 }} to={{ opacity: 1, y: 0 }} duration={0.5} className="mb-8">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex flex-col w-full md:w-auto">
-                <div className="flex items-center justify-between w-full">
-                  <h1 className="font-bold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-page-title)' }}>
-                    {terminology.courses}
-                  </h1>
-                  {/* Compact Search bar for Mobile */}
-                  <div className="md:hidden flex-1 max-w-[200px] ml-4">
-                    <SearchInput
-                      value={searchQuery}
-                      onChange={setSearchQuery}
-                      placeholder="Search..."
-                      size="sm"
-                      containerClassName="w-full"
-                    />
-                  </div>
-                </div>
-                <p className="text-light-text-secondary dark:text-dark-text-secondary mt-1" style={{ fontSize: 'var(--text-page-subtitle)' }}>
-                  Manage {terminology.courses.toLowerCase()} for {currentType || 'your school'}
-                </p>
-
-                {activeSession?.session && (
-                  <div className="flex items-center gap-2 mt-1">
-                    <Calendar className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                    <span className="font-medium text-blue-600 dark:text-blue-400" style={{ fontSize: 'var(--text-body)' }}>
-                      Active: {activeSession.session.name}
-                      {activeSession.term && ` (${activeSession.term.name})`}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
-                <div className="flex flex-row items-center gap-3 w-full md:w-auto">
-                  <AutoGenerateButton
-                    onClick={() => setShowGenerateModal(true)}
-                    isLoading={isGenerating}
-                    label="Auto-Generate"
-                    variant="secondary"
-                    className="flex-1 sm:w-auto text-[10px] sm:text-xs h-9"
-                  />
-                  <Button variant="primary" onClick={() => setShowAddClass(true)} className="flex-1 sm:w-auto h-9 text-[10px] sm:text-xs">
-                    <Plus className="h-4 w-4 mr-1 sm:mr-2" />
-                    Add {terminology.courseSingular}
-                  </Button>
-                </div>
-              </PermissionGate>
-            </div>
-        </FadeInUp>
-
-        {/* Search and View Controls */}
-        <div className="mb-6 hidden md:block">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-            <div className="flex-1 max-w-2xl">
-              <SearchInput
-                value={searchQuery}
-                onChange={setSearchQuery}
-                placeholder={`Search ${terminology.courseSingular.toLowerCase()}...`}
-                containerClassName="w-full"
-                size="lg"
-              />
-            </div>
-
-            <div className="flex items-center justify-between sm:justify-end gap-3">
-              {/* View Toggle Buttons */}
-              <div className="flex items-center gap-1 bg-light-surface dark:bg-[#151a23] rounded-lg p-1 border border-light-border dark:border-[#1a1f2e]">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setViewMode('grid')}
-                  className={cn(
-                    'h-8 w-8 p-0',
-                    viewMode === 'grid'
-                      ? 'bg-[#2490FD] dark:bg-[#2490FD] text-white'
-                      : 'text-light-text-secondary dark:text-[#9ca3af] hover:text-light-text-primary dark:hover:text-white'
-                  )}
-                >
-                  <Grid3x3 className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setViewMode('list')}
-                  className={cn(
-                    'h-8 w-8 p-0',
-                    viewMode === 'list'
-                      ? 'bg-[#2490FD] dark:bg-[#2490FD] text-white'
-                      : 'text-light-text-secondary dark:text-[#9ca3af] hover:text-light-text-primary dark:hover:text-white'
-                  )}
-                >
-                  <List className="h-4 w-4" />
-                </Button>
-              </div>
-
-              {/* Total Count */}
-              <span className="text-light-text-secondary dark:text-[#9ca3af]" style={{ fontSize: 'var(--text-body)' }}>
-                {filteredClasses.length}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Classes Grid */}
-        {isTypeLoading ? (
-          <div className="flex flex-col items-center justify-center py-24">
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600 mb-3" />
-            <p className="text-light-text-secondary dark:text-dark-text-secondary font-medium animate-pulse">
-              Loading {terminology.courses.toLowerCase()}...
+        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight text-[var(--light-text-primary)]" style={{ fontFamily: 'var(--font-heading)' }}>
+              {terminology.courses}
+            </h1>
+            <p className="mt-1 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+              {sectionLabel}
+              {activeSession?.session && ` · ${activeSession.session.name}`}
+              {activeSession?.term && ` · ${activeSession.term.name}`}
             </p>
           </div>
-        ) : filteredClasses.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <EmptyStateIcon type="document" />
-              <p className="text-light-text-secondary dark:text-dark-text-secondary mb-4">
-                {searchQuery
-                  ? `No ${terminology.courses.toLowerCase()} found matching your search.`
-                  : `No ${terminology.courses.toLowerCase()} found.`}
-              </p>
-              {!searchQuery && (
-                <p className="text-light-text-muted dark:text-dark-text-muted" style={{ fontSize: 'var(--text-small)' }}>
-                  Click &quot;Add {terminology.courseSingular}&quot; to create a new {terminology.courseSingular.toLowerCase()}, or use &quot;Generate Default&quot; to quickly create standard classes.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        ) : viewMode === 'grid' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredClasses.map((classItem: Class, index: number) => {
-              const primaryTeacher = classItem.teachers?.find((t) => t.isPrimary);
-              const teacherName = primaryTeacher
-                ? `${primaryTeacher.firstName} ${primaryTeacher.lastName}`
-                : classItem.type === 'SECONDARY'
-                ? 'No form teacher assigned'
-                : classItem.teachers && classItem.teachers.length > 0
-                ? `${classItem.teachers.length} ${terminology.staff.toLowerCase()}`
-                : 'No teacher assigned';
+          {classes.length > 0 && (
+            <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => setShowGenerateModal(true)} disabled={isGenerating}>
+                  <Layers className="mr-1.5 h-4 w-4" /> Generate classes
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => setShowAddClass(true)}>
+                  <Plus className="mr-1.5 h-4 w-4" /> Add {terminology.courseSingular.toLowerCase()}
+                </Button>
+              </div>
+            </PermissionGate>
+          )}
+        </div>
 
-              return (
-                <FadeInUp key={classItem.id} delay={index * 0.05} from={{ opacity: 0, y: 20 }} to={{ opacity: 1, y: 0 }} duration={0.5}>
-                  <Card className="hover:bg-light-surface dark:hover:bg-dark-bg hover:shadow-lg transition-all h-full flex flex-col">
-                    <CardContent
-                      className="pt-6 flex-1 cursor-pointer"
-                      onClick={() => handleClassClick(classItem.id)}
-                    >
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex-shrink-0">
-                            <div className="w-10 h-10 rounded-full bg-[var(--avatar-placeholder-bg)] flex items-center justify-center text-[var(--avatar-placeholder-text)] font-bold text-sm border-2 border-[#1a1f2e] dark:border-[#1a1f2e] shadow-sm">
-                              {classItem.name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase()}
-                            </div>
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <h3 className="font-semibold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-card-title)' }}>
-                                {classItem.name}
-                              </h3>
-                              {classItem.classArmId && (
-                                <span className="px-2 py-0.5 rounded font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400" style={{ fontSize: 'var(--text-small)' }}>
-                                  ClassArm
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex flex-col items-end gap-2">
-                          {/* Edit and Delete Buttons */}
-                          <div className="flex items-center gap-1">
-                            <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setEditModal({
-                                    isOpen: true,
-                                    classId: classItem.id,
-                                    currentName: classItem.name,
-                                  });
-                                }}
-                                className="h-8 w-8 p-0 text-light-text-secondary dark:text-[#9ca3af] hover:text-blue-600 dark:hover:text-blue-400"
-                              >
-                                <Edit className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteClass(
-                                    classItem.id,
-                                    classItem.name,
-                                    classItem.classLevel ?? undefined,
-                                    classItem.studentsCount,
-                                    !!classItem.classArmId
-                                  );
-                                }}
-                                disabled={isDeletingClass}
-                                className="h-8 w-8 p-0 text-light-text-secondary dark:text-[#9ca3af] hover:text-red-600 dark:hover:text-red-400"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </PermissionGate>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                          <Users className="h-4 w-4 text-light-text-muted dark:text-dark-text-secondary" />
-                          <p className="text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-body)' }}>
-                            {teacherName}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <GraduationCap className="h-4 w-4 text-light-text-muted dark:text-dark-text-secondary" />
-                          <p className="text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-body)' }}>
-                            {classItem.studentsCount || 0} students
-                          </p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </FadeInUp>
-              );
-            })}
-          </div>
-        ) : (
+        {isTypeLoading ? (
           <div className="space-y-3">
-            {filteredClasses.map((classItem: Class) => {
-              const primaryTeacher = classItem.teachers?.find((t) => t.isPrimary);
-              const teacherName = primaryTeacher
-                ? `${primaryTeacher.firstName} ${primaryTeacher.lastName}`
-                : classItem.type === 'SECONDARY'
-                ? 'No form teacher assigned'
-                : classItem.teachers && classItem.teachers.length > 0
-                ? `${classItem.teachers.length} ${terminology.staff.toLowerCase()}`
-                : 'No teacher assigned';
-
-              return (
-                <FadeInUp key={classItem.id} from={{ opacity: 0, x: -20 }} to={{ opacity: 1, x: 0 }} duration={0.5}>
-                  <Card
-                    className="cursor-pointer hover:bg-light-surface dark:hover:bg-dark-bg transition-colors"
-                    onClick={() => handleClassClick(classItem.id)}
-                  >
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4 flex-1">
-                          <div className="w-12 h-12 rounded-full bg-[var(--avatar-placeholder-bg)] flex items-center justify-center text-[var(--avatar-placeholder-text)] font-bold text-sm border-2 border-[#1a1f2e] dark:border-[#1a1f2e] shadow-sm flex-shrink-0" style={{ fontSize: 'var(--text-body)' }}>
-                            {classItem.name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase()}
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <h3 className="font-medium text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-card-title)' }}>
-                                {classItem.name}
-                              </h3>
-                              {classItem.classArmId && (
-                                <span className="px-2 py-0.5 rounded font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400" style={{ fontSize: 'var(--text-small)' }}>
-                                  ClassArm
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-body)' }}>
-                              {teacherName} • {classItem.studentsCount || 0} students
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-6">
-                          <span className="text-blue-600 dark:text-blue-400 font-medium" style={{ fontSize: 'var(--text-body)' }}>
-                            View →
-                          </span>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </FadeInUp>
-              );
-            })}
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-28 animate-pulse rounded-3xl bg-[var(--light-card)]" />
+            ))}
           </div>
+        ) : classes.length === 0 ? (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="rounded-3xl border border-dashed border-[var(--light-border)] bg-[var(--light-surface)] px-6 py-14 text-center"
+          >
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-[var(--agora-blue)]">
+              <Layers className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 text-xl font-semibold tracking-tight" style={{ fontFamily: 'var(--font-heading)' }}>
+              Create your {sectionLabel.toLowerCase()} classes
+            </h2>
+            <p className="mx-auto mt-1 max-w-md text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+              Make every level at once ({currentType === 'SECONDARY' ? 'JSS 1 to SS 3' : 'Primary 1 to 6'}) with the arms you run, then give each a {roleWord} and add students.
+            </p>
+            <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                <Button variant="primary" onClick={() => setShowGenerateModal(true)} disabled={isGenerating}>
+                  <Layers className="mr-1.5 h-4 w-4" /> Generate classes
+                </Button>
+                <Button variant="ghost" onClick={() => setShowAddClass(true)}>
+                  Add one class
+                </Button>
+              </div>
+            </PermissionGate>
+          </motion.div>
+        ) : (
+          <>
+            {/* Summary */}
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-6 grid gap-px overflow-hidden rounded-3xl border border-[var(--light-border)] bg-[var(--light-border)] sm:grid-cols-3"
+            >
+              <Figure label="Classes" value={classes.length} note={`across ${levelCount} level${levelCount === 1 ? '' : 's'}`} />
+              <Figure label="Students" value={totalStudents} note={totalStudents === 0 ? 'none placed yet' : 'in these classes'} />
+              <Figure
+                label={roleWord === 'form teacher' ? 'Form teachers' : 'Class teachers'}
+                value={`${withTeacher}/${classes.length}`}
+                note={withTeacher === classes.length ? 'every class has one' : `${classes.length - withTeacher} still to assign`}
+                progress={classes.length ? withTeacher / classes.length : 0}
+              />
+            </motion.div>
+
+            {classes.length > 8 && (
+              <div className="mb-4 max-w-sm">
+                <SearchInput
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  placeholder={`Find a class or ${roleWord}`}
+                  containerClassName="w-full"
+                  size="sm"
+                />
+              </div>
+            )}
+
+            {levels.length === 0 ? (
+              <p className="rounded-3xl border border-[var(--light-border)] bg-white px-6 py-10 text-center text-[var(--light-text-muted)]">
+                Nothing matches &ldquo;{searchQuery}&rdquo;.
+              </p>
+            ) : (
+              <div className="overflow-hidden rounded-3xl border border-[var(--light-border)] bg-white">
+                {levels.map((level, li) => {
+                  const levelStudents = level.classes.reduce((n, c) => n + (c.studentsCount || 0), 0);
+                  return (
+                    <motion.section
+                      key={level.name}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: Math.min(li * 0.03, 0.3) }}
+                      className={cn('flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center', li > 0 && 'border-t border-[var(--light-border)]')}
+                    >
+                      <div className="md:w-44 md:shrink-0">
+                        <h2 className="font-semibold text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-card-title)' }}>{level.name}</h2>
+                        <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>
+                          {level.classes.length} arm{level.classes.length === 1 ? '' : 's'} · {levelStudents} student{levelStudents === 1 ? '' : 's'}
+                        </p>
+                      </div>
+                      <ArmScroller>
+                        {level.classes.map((c) => {
+                          const lead = c.teachers?.find((t) => t.isPrimary);
+                          return (
+                            <div
+                              key={c.id}
+                              role="link"
+                              tabIndex={0}
+                              onClick={() => handleClassClick(c.id)}
+                              onKeyDown={(e) => { if (e.key === 'Enter') handleClassClick(c.id); }}
+                              className={cn(
+                                'group relative flex shrink-0 snap-start cursor-pointer items-center gap-3 rounded-2xl border border-[var(--light-border)] bg-[var(--light-surface)] px-3 py-2.5 transition-colors hover:border-[var(--agora-blue)] focus-visible:border-[var(--agora-blue)] focus-visible:outline-none',
+                                level.classes.length === 1 ? 'w-72' : 'w-60',
+                              )}
+                            >
+                              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-lg font-semibold text-[var(--light-text-primary)]" style={{ fontFamily: 'var(--font-heading)' }}>
+                                {armLabel(c)}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className={cn('truncate', lead ? 'text-[var(--light-text-primary)]' : 'text-[var(--light-text-muted)]')} style={{ fontSize: 'var(--text-small)' }}>
+                                  {lead ? `${lead.firstName} ${lead.lastName}` : `No ${roleWord} yet`}
+                                </p>
+                                <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>
+                                  {c.studentsCount || 0} student{(c.studentsCount || 0) === 1 ? '' : 's'}
+                                </p>
+                              </div>
+                              <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
+                                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center rounded-xl bg-[var(--light-surface)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                                  <button
+                                    type="button"
+                                    aria-label={`Rename ${c.name}`}
+                                    onClick={(e) => { e.stopPropagation(); setEditModal({ isOpen: true, classId: c.id, currentName: c.name }); }}
+                                    className="grid h-7 w-7 place-items-center rounded-lg text-[var(--light-text-muted)] hover:bg-white hover:text-[var(--light-text-primary)]"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete ${c.name}`}
+                                    disabled={isDeletingClass}
+                                    onClick={(e) => { e.stopPropagation(); handleDeleteClass(c.id, c.name, c.classLevel ?? undefined, c.studentsCount, !!c.classArmId); }}
+                                    className="grid h-7 w-7 place-items-center rounded-lg text-[var(--light-text-muted)] hover:bg-white hover:text-rose-600"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </PermissionGate>
+                            </div>
+                          );
+                        })}
+                        <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAddArmFor({ levelId: level.classes[0]?.classLevelId, arm: nextArmName(level.classes) });
+                              setShowAddClass(true);
+                            }}
+                            className="flex shrink-0 snap-start items-center gap-2 rounded-2xl border border-dashed border-[var(--light-border)] px-4 text-[var(--light-text-muted)] transition-colors hover:border-[var(--agora-blue)] hover:text-[var(--agora-blue)]"
+                            style={{ fontSize: 'var(--text-small)' }}
+                            aria-label={`Add an arm to ${level.name}`}
+                          >
+                            <Plus className="h-4 w-4" /> Add arm
+                          </button>
+                        </PermissionGate>
+                      </ArmScroller>
+                    </motion.section>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
 
         {/* Create Class Modal */}
         {schoolId && (
           <CreateClassModal
             isOpen={showAddClass}
-            onClose={() => setShowAddClass(false)}
+            onClose={() => { setShowAddClass(false); setAddArmFor(null); }}
             schoolId={schoolId}
+            defaultLevelId={addArmFor?.levelId}
+            suggestedArmName={addArmFor?.arm}
           />
         )}
 
@@ -545,9 +463,32 @@ export default function ClassesPage() {
           preferredArmNames={preferredArmNames}
         />
 
-        {/* Delete Class Modal */}
+        {/* Class arms: students move to a sibling arm first; history keeps the arm. */}
+        {schoolId && (
+          <RemoveClassArmModal
+            isOpen={deleteModal.isOpen && !!deleteModal.isClassArm}
+            onClose={() => setDeleteModal({ isOpen: false, classId: '', className: '' })}
+            schoolId={schoolId}
+            classId={deleteModal.isClassArm ? deleteModal.classId : null}
+            onRemoved={(id, movedTo) =>
+              setRemoved((r) => ({
+                base: classesResponse,
+                ids: new Set(r.base === classesResponse ? r.ids : []).add(id),
+                extra: (movedTo ?? []).reduce((e, m) => ({ ...e, [m.id]: (e[m.id] ?? 0) + m.students }), r.base === classesResponse ? r.extra : {} as Record<string, number>),
+              }))
+            }
+            onAddArm={() => {
+              const level = classes.find((c: Class) => c.id === deleteModal.classId);
+              const siblings = classes.filter((c: Class) => c.classLevelId && c.classLevelId === level?.classLevelId);
+              setAddArmFor({ levelId: level?.classLevelId ?? undefined, arm: nextArmName(siblings) });
+              setShowAddClass(true);
+            }}
+          />
+        )}
+
+        {/* Other classes (tertiary courses) */}
         <DeleteClassModal
-          isOpen={deleteModal.isOpen}
+          isOpen={deleteModal.isOpen && !deleteModal.isClassArm}
           onClose={() => setDeleteModal({ isOpen: false, classId: '', className: '' })}
           onConfirm={confirmDelete}
           className={deleteModal.className}
@@ -567,5 +508,122 @@ export default function ClassesPage() {
         />
       </div>
     </ProtectedRoute>
+  );
+}
+
+const SECTION_LABEL: Record<string, string> = { PRIMARY: 'Primary', SECONDARY: 'Secondary', TERTIARY: 'Tertiary' };
+
+/** "Primary 1 A" in level "Primary 1" -> "A". Classes without arms keep their full name. */
+function armLabel(c: Class): string {
+  const level = c.classLevel?.trim();
+  if (level && c.name.startsWith(level)) {
+    const rest = c.name.slice(level.length).trim();
+    if (rest) return rest;
+  }
+  return c.classArmId ? c.name.split(' ').pop() || c.name : c.name;
+}
+
+function levelRank(name: string): number {
+  const n = name.toLowerCase();
+  if (/(nursery|kg|kindergarten|creche|pre)/.test(n)) return 0;
+  if (/(primary|basic|grade)/.test(n)) return 1;
+  if (/(jss|junior)/.test(n)) return 2;
+  if (/(sss|ss|senior)/.test(n)) return 3;
+  return 4;
+}
+
+function groupByLevel(classes: Class[]): { name: string; classes: Class[] }[] {
+  const map = new Map<string, Class[]>();
+  for (const c of classes) {
+    const key = c.classLevel?.trim() || 'Other classes';
+    (map.get(key) ?? map.set(key, []).get(key)!).push(c);
+  }
+  return [...map.entries()]
+    .sort(([a], [b]) => levelRank(a) - levelRank(b) || a.localeCompare(b, undefined, { numeric: true }))
+    .map(([name, list]) => ({ name, classes: list.sort((x, y) => armLabel(x).localeCompare(armLabel(y), undefined, { numeric: true })) }));
+}
+
+function Figure({ label, value, note, progress }: { label: string; value: number | string; note: string; progress?: number }) {
+  return (
+    <div className="bg-white px-5 py-4">
+      <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>{label}</p>
+      <p className="mt-0.5 text-2xl font-semibold tabular-nums tracking-tight" style={{ fontFamily: 'var(--font-heading)' }}>{value}</p>
+      {progress !== undefined && (
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--light-card)]">
+          <motion.div className="h-full rounded-full bg-[var(--agora-blue)]" initial={{ width: 0 }} animate={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
+      <p className="mt-1 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>{note}</p>
+    </div>
+  );
+}
+
+/** Next arm after the ones a level has: A, B -> C. Named arms (Gold, Blue) get no guess. */
+function nextArmName(classes: Class[]): string | undefined {
+  const letters = classes.map(armLabel).filter((a) => /^[A-Z]$/.test(a));
+  if (letters.length !== classes.length) return undefined;
+  const max = letters.reduce((m, a) => (a > m ? a : m), '@');
+  return max < 'Z' ? String.fromCharCode(max.charCodeAt(0) + 1) : undefined;
+}
+
+/**
+ * One row of arms. Scrolls sideways (with snap) when a level has more arms than fit,
+ * fading the clipped edge and offering arrow buttons, instead of wrapping into a wall.
+ */
+function ArmScroller({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    setEdges({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  }, []);
+
+  useEffect(() => {
+    measure();
+    const el = ref.current;
+    if (!el) return;
+    // Re-measure when the row resizes or an arm is added or removed.
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    const mo = new MutationObserver(measure);
+    mo.observe(el, { childList: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [measure]);
+
+  const nudge = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * 260, behavior: 'smooth' });
+  const mask = edges.left && edges.right
+    ? 'linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent)'
+    : edges.right
+      ? 'linear-gradient(90deg, #000 calc(100% - 40px), transparent)'
+      : edges.left
+        ? 'linear-gradient(90deg, transparent, #000 40px)'
+        : undefined;
+
+  return (
+    <div className="relative min-w-0 flex-1">
+      <div
+        ref={ref}
+        onScroll={measure}
+        className="flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
+      >
+        {children}
+      </div>
+      {edges.left && (
+        <button type="button" aria-label="Scroll left" onClick={() => nudge(-1)} className="absolute left-0 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full border border-[var(--light-border)] bg-white text-[var(--light-text-secondary)] hover:text-[var(--agora-blue)]">
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+      )}
+      {edges.right && (
+        <button type="button" aria-label="Scroll right" onClick={() => nudge(1)} className="absolute right-0 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full border border-[var(--light-border)] bg-white text-[var(--light-text-secondary)] hover:text-[var(--agora-blue)]">
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      )}
+    </div>
   );
 }
