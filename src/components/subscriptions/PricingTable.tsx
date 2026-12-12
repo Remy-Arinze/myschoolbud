@@ -11,7 +11,10 @@ import {
   type SubscriptionPlanDto,
   type FeatureDto,
 } from '@/lib/store/api/subscriptionsApi';
-import { Check, X, Sparkles, Building2 } from 'lucide-react';
+import { Check, X, Building2 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { Segmented } from '@/components/ui/Segmented';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 
 const ENTERPRISE_MAILTO =
@@ -23,7 +26,7 @@ const ENTERPRISE_AI_CREDITS = 125_000;
 const ENTERPRISE_FEATURES: FeatureDto[] = [
   { text: 'Unlimited students', included: true },
   { text: 'Unlimited teachers & admin users', included: true },
-  { text: `${ENTERPRISE_AI_CREDITS.toLocaleString('en-NG')} Myschoolbud AI credits / month`, included: true, isGlowing: true },
+  { text: `${ENTERPRISE_AI_CREDITS.toLocaleString('en-NG')} Schoolbud AI credits / month`, included: true, isGlowing: true },
   { text: 'Full AI Suite — all LOIS features', included: true, isGlowing: true },
   { text: 'Multi-branch / campus support', included: true },
   { text: 'Custom integrations', included: true },
@@ -47,31 +50,39 @@ function formatNairaAmount(amount: number): string {
   }).format(amount);
 }
 
+/** Plan text in the database may still use older names (Agora, Myschoolbud, School Bud). */
+function rebrand(text: string): string {
+  return text
+    .replace(/(Agora|Myschoolbud|School Bud)[\s\u00a0]+AI/gi, 'Schoolbud AI')
+    .replace(/\b(Agora|Myschoolbud|School Bud)\b/gi, 'Schoolbud');
+}
+
 /** Drop DB feature bullets that duplicate caps / credits so we can render from plan fields (source of truth). */
 function isStaleCapacityFeature(text: string): boolean {
-  const t = text.trim();
+  // "2,000 Students" and "10,000 Agora AI credits" are the same facts as the plan's own numbers
+  const t = text.trim().replace(/(\d),(\d)/g, '$1$2');
   return (
     /^(\d{1,7}|Unlimited)\s+students\b/i.test(t) ||
     /^(\d{1,7}|Unlimited)\s+teachers?\b/i.test(t) ||
     /^(\d{1,7}|Unlimited)\s+admin\b/i.test(t) ||
-    /^\d{1,7}\s+(Myschoolbud|School Bud) AI credits\b/i.test(t) ||
+    /^\d{1,7}\s+(Agora|Myschoolbud|School ?bud) AI credits\b/i.test(t) ||
     /^\d{1,7}\s+Agora AI credits\b/i.test(t) ||
-    /^No (Myschoolbud|School Bud) AI\b/i.test(t) ||
+    /^No (Agora|Myschoolbud|School ?bud) AI\b/i.test(t) ||
     /^No Agora AI\b/i.test(t) ||
-    /^Unlimited (Myschoolbud|School Bud) AI credits\b/i.test(t) ||
+    /^Unlimited (Agora|Myschoolbud|School ?bud) AI credits\b/i.test(t) ||
     /^Unlimited Agora AI credits\b/i.test(t)
   );
 }
 
 function aiCreditsFeature(plan: SubscriptionPlanDto): FeatureDto {
   if (plan.aiCredits === -1) {
-    return { text: 'Unlimited Myschoolbud AI credits / month', included: true, isGlowing: true };
+    return { text: 'Unlimited Schoolbud AI credits / month', included: true, isGlowing: true };
   }
   if (plan.aiCredits === 0) {
-    return { text: 'Myschoolbud AI Assistant & grading', included: false };
+    return { text: 'Schoolbud AI Assistant & grading', included: false };
   }
   return {
-    text: `${plan.aiCredits.toLocaleString('en-NG')} Myschoolbud AI credits / month`,
+    text: `${plan.aiCredits.toLocaleString('en-NG')} Schoolbud AI credits / month`,
     included: true,
     isGlowing: true,
   };
@@ -94,7 +105,9 @@ function capacityFeatures(plan: SubscriptionPlanDto): FeatureDto[] {
 }
 
 function mergePlanFeatures(plan: SubscriptionPlanDto): FeatureDto[] {
-  const tail = (plan.features || []).filter((f) => !isStaleCapacityFeature(f.text));
+  const tail = (plan.features || [])
+    .filter((f) => !isStaleCapacityFeature(f.text))
+    .map((f) => ({ ...f, text: rebrand(f.text) }));
   return [...capacityFeatures(plan), aiCreditsFeature(plan), ...tail];
 }
 
@@ -108,14 +121,29 @@ interface PricingTableProps {
 export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [isYearly] = useState(false);
+  const [isYearly, setIsYearly] = useState(false);
+  // Ticked by default; unticking means pay once and renew by hand
+  const [autoRenew, setAutoRenew] = useState(true);
   const [loadingTier, setLoadingTier] = useState<SubscriptionTier | null>(null);
 
   const user = useSelector((state: RootState) => state.auth.user);
   const isAuthenticated = !!user;
 
-  const { subscription, canUpgradeTo, upgrade } = useSubscription();
+  const { subscription, summary, canUpgradeTo, upgrade } = useSubscription();
   const currentTier = subscription?.tier || SubscriptionTier.FREE;
+  const billing = summary?.billing;
+  // Paid time is still running (a smaller paid plan waits until it ends)
+  const paidTimeLeft =
+    currentTier !== SubscriptionTier.FREE &&
+    billing?.phase !== 'GRACE_PERIOD' &&
+    billing?.phase !== 'ADMIN_ACTION_REQUIRED' &&
+    !!subscription?.endDate &&
+    new Date(subscription.endDate).getTime() > Date.now();
+  // Paying again for the current plan is pointless while the card will renew it; once the
+  // period has ended (a failed card, grace time) a manual renewal is always open.
+  const canRenewCurrent = currentTier !== SubscriptionTier.FREE && (!billing?.autoRenew || !paidTimeLeft);
+  const isSelectable = (tier: SubscriptionTier) =>
+    tier === currentTier ? canRenewCurrent : canUpgradeTo(tier) || (!paidTimeLeft && tier !== SubscriptionTier.FREE);
 
   const { data: publicPlansResponse, isLoading: isLoadingPublic } = useGetPublicPlansQuery(undefined, {
     skip: isAuthenticated,
@@ -135,11 +163,17 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
   const isLoading = isAuthenticated ? isLoadingSchool : isLoadingPublic;
 
   // Auto-trigger plan selection if returning from auth with ?plan= param
+  // Links to #pricing-plans arrive before the plans render, so the browser can't jump there itself
+  useEffect(() => {
+    if (!plans.length || window.location.hash !== '#pricing-plans') return;
+    document.getElementById('pricing-plans')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [plans.length]);
+
   useEffect(() => {
     const planFromUrl = searchParams?.get('plan') as SubscriptionTier;
     if (isAuthenticated && planFromUrl && !isLoading && plans.length > 0) {
       const selectedPlan = plans.find((p) => p.tierCode === planFromUrl);
-      if (selectedPlan && canUpgradeTo(planFromUrl)) {
+      if (selectedPlan && isSelectable(planFromUrl)) {
         document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
         window.history.replaceState({}, '', window.location.pathname);
         handleSelectPlan(planFromUrl);
@@ -157,9 +191,10 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
     try {
       if (onSelectPlan) {
         await onSelectPlan(tier, isYearly);
-      } else if (canUpgradeTo(tier)) {
-        const result = await upgrade(tier, isYearly);
+      } else if (isSelectable(tier)) {
+        const result = await upgrade(tier, isYearly, undefined, autoRenew);
         if (result.success && result.url) window.location.href = result.url;
+        else toast.error(result.error || 'Could not open the payment page. Try again.');
       }
     } finally {
       setLoadingTier(null);
@@ -185,6 +220,17 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
 
   return (
     <div className={className}>
+      <div className="mb-10 flex justify-center">
+        <Segmented
+          aria-label="Billing period"
+          value={isYearly ? 'yearly' : 'monthly'}
+          onChange={(v) => setIsYearly(v === 'yearly')}
+          options={[
+            { value: 'monthly', label: 'Monthly' },
+            { value: 'yearly', label: 'Yearly · 2 months free' },
+          ]}
+        />
+      </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch max-w-7xl mx-auto">
 
         {/* ── DB-driven plans (Pro, Pro+) ─────────────────────────────── */}
@@ -192,8 +238,9 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
           const rawPrice = isYearly ? plan.yearlyPrice : plan.monthlyPrice;
           const price = toFiniteNumber(rawPrice);
           const displayFeatures = mergePlanFeatures(plan);
-          const isCurrentPlan = plan.tierCode === currentTier;
-          const canSelect = canUpgradeTo(plan.tierCode as SubscriptionTier);
+          const isCurrentPlan = isAuthenticated && plan.tierCode === currentTier;
+          const canSelect = isSelectable(plan.tierCode as SubscriptionTier);
+          const waitsForEnd = isAuthenticated && !isCurrentPlan && !canSelect;
           const isPrimary = plan.accent === 'blue';
 
           return (
@@ -211,7 +258,7 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
             >
               {plan.highlight && (
                 <div className="absolute -top-4 inset-x-0 flex justify-center">
-                  <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-blue-500 text-white font-bold uppercase tracking-wider shadow-md">
+                  <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-blue-500 text-white font-bold uppercase tracking-wider">
                     <span style={{ fontSize: 'var(--text-small)' }}>Most Popular</span>
                   </div>
                 </div>
@@ -226,7 +273,7 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
                     {plan.name}
                   </h3>
                   <p className="text-light-text-secondary dark:text-dark-text-secondary h-10" style={{ fontSize: 'var(--text-body)' }}>
-                    {plan.description}
+                    {plan.description ? rebrand(plan.description) : ''}
                   </p>
                 </div>
 
@@ -237,13 +284,13 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
                     </div>
                     {price !== null && price > 0 && (
                       <div className="text-light-text-secondary dark:text-dark-text-secondary font-medium mb-1" style={{ fontSize: 'var(--text-body)' }}>
-                        /mo
+                        {isYearly ? '/yr' : '/mo'}
                       </div>
                     )}
                   </div>
-                  {toFiniteNumber(plan.yearlyPrice) && toFiniteNumber(plan.monthlyPrice) && toFiniteNumber(plan.monthlyPrice)! > 0 ? (
-                    <div className="text-xs text-green-600 dark:text-green-500 px-3 py-1 rounded-full w-fit">
-                      Save one month with annual billing
+                  {!isYearly && toFiniteNumber(plan.yearlyPrice) && toFiniteNumber(plan.monthlyPrice) && toFiniteNumber(plan.monthlyPrice)! > 0 ? (
+                    <div className="text-xs text-green-600 dark:text-green-500 w-fit">
+                      Pay yearly and get two months free
                     </div>
                   ) : null}
                 </div>
@@ -276,9 +323,9 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
 
                 <button
                   onClick={() => handleSelectPlan(plan.tierCode)}
-                  disabled={isCurrentPlan || loadingTier !== null || !canSelect}
+                  disabled={loadingTier !== null || (isAuthenticated && !canSelect)}
                   className={`w-full py-4 px-6 rounded-xl font-bold transition-all duration-300 ${
-                    isCurrentPlan
+                    isAuthenticated && !canSelect
                       ? 'bg-light-bg dark:bg-dark-bg text-light-text-muted dark:text-dark-text-muted cursor-not-allowed border border-light-border dark:border-dark-border'
                       : plan.highlight
                         ? 'bg-blue-600 hover:bg-blue-700 text-white border border-transparent'
@@ -293,9 +340,29 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
                     : !isAuthenticated
                       ? 'Get Started'
                       : isCurrentPlan
-                        ? 'Current Active Plan'
-                        : plan.cta}
+                        ? canSelect
+                          ? `Renew ${plan.name}`
+                          : 'Your plan · renews automatically'
+                        : waitsForEnd
+                          ? 'Available when your plan ends'
+                          : plan.cta}
                 </button>
+                {isAuthenticated && canSelect && price !== null && price > 0 && (
+                  <label className="mt-3 flex cursor-pointer items-start gap-2 text-left text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-small)' }}>
+                    <Checkbox checked={autoRenew} onCheckedChange={(v) => setAutoRenew(!!v)} className="mt-0.5" />
+                    <span>
+                      <span className="font-medium text-light-text-primary dark:text-dark-text-primary">Renew automatically.</span>{' '}
+                      {autoRenew
+                        ? `We'll charge ${formatPrice(rawPrice, plan.tierCode)} to your card every ${isYearly ? 'year' : 'month'} and remind you before each charge. Turn it off any time.`
+                        : 'You pay once now and renew by hand when the plan ends.'}
+                    </span>
+                  </label>
+                )}
+                {isCurrentPlan && canSelect && paidTimeLeft && (
+                  <p className="mt-2 text-center text-light-text-muted dark:text-dark-text-muted" style={{ fontSize: 'var(--text-small)' }}>
+                    Adds another period after your current one ends.
+                  </p>
+                )}
               </div>
             </FadeInUp>
           );
@@ -310,7 +377,7 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
           className="relative flex flex-col h-full rounded-3xl border border-amber-300/60 dark:border-amber-600/40 bg-amber-50 dark:bg-dark-surface transition-all duration-500"
         >
           <div className="absolute -top-4 inset-x-0 flex justify-center">
-            <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-amber-500 text-white font-bold uppercase tracking-wider shadow-md">
+            <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-amber-500 text-white font-bold uppercase tracking-wider">
               <Building2 className="w-3.5 h-3.5" />
               <span style={{ fontSize: 'var(--text-small)' }}>Enterprise</span>
             </div>
@@ -363,7 +430,6 @@ export function PricingTable({ onSelectPlan, className = '' }: PricingTableProps
                 Contact Sales
               </a>
               <div className="flex items-center justify-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                 <span className="text-amber-600 dark:text-amber-500 font-medium" style={{ fontSize: 'var(--text-small)' }}>
                   Self-serve purchase coming soon
                 </span>

@@ -32,6 +32,7 @@ import {
   Megaphone,
   Bell,
   Wallet,
+  ClipboardList,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -124,6 +125,7 @@ export function useSidebarConfig(): {
       baseItems.push(
         { label: currentType === 'TERTIARY' ? 'Courses' : 'Subjects', href: '/dashboard/school/subjects', icon: BookMarked, permission: PermissionResource.SUBJECTS },
         { label: 'Timetables', href: '/dashboard/school/timetables', icon: Clock, permission: PermissionResource.TIMETABLES },
+        { label: 'Results', href: '/dashboard/school/results', icon: ClipboardList, permission: PermissionResource.GRADES },
         { label: 'Calendar', href: '/dashboard/school/calendar', icon: Calendar, permission: PermissionResource.CALENDAR },
         { label: 'Applications', href: '/dashboard/school/applications', icon: ArrowRightLeft, permission: PermissionResource.ADMISSIONS }, // Transfers/Applications use same permission as admissions
         { label: 'Bursary', href: '/dashboard/school/bursary', icon: Wallet, permission: PermissionResource.BURSARY },
@@ -171,6 +173,7 @@ export function useSidebarConfig(): {
         items.push({ label: 'Classes', href: '/dashboard/teacher/classes', icon: BookOpen });
       }
 
+      items.push({ label: 'Results', href: '/dashboard/teacher/results', icon: ClipboardList });
       items.push({ label: 'Calendar', href: '/dashboard/teacher/calendar', icon: Calendar });
 
       return [{ items }];

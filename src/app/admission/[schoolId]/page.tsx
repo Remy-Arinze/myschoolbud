@@ -375,7 +375,7 @@ export default function PublicAdmissionPage() {
                   Submit Application
                 </Button>
                 <p className="text-center text-xs text-gray-500 mt-4">
-                  By submitting this form, you agree to the school&apos;s admission terms and to Myschoolbud&apos;s{' '}
+                  By submitting this form, you agree to the school&apos;s admission terms and to Schoolbud&apos;s{' '}
                   <Link href="/terms" className="text-blue-600 hover:underline">Terms of Service</Link>
                   {' '}and{' '}
                   <Link href="/privacy" className="text-blue-600 hover:underline">Privacy Policy</Link>.
@@ -391,7 +391,7 @@ export default function PublicAdmissionPage() {
             className="inline-flex items-center text-sm text-gray-600 hover:text-blue-600 transition-colors"
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Myschoolbud
+            Back to Schoolbud
           </button>
         </div>
       </div>

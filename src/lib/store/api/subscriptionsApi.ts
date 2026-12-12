@@ -64,6 +64,11 @@ export interface SubscriptionBillingSummaryDto {
   paidPeriodEndDate: string | null;
   isRecurring?: boolean;
   paystackSubscriptionCode?: string | null;
+  /** Saved card is charged when the period ends */
+  autoRenew?: boolean;
+  billingYearly?: boolean;
+  autoChargeFailures?: number;
+  card?: { last4: string; brand: string | null; bank: string | null; expMonth: string | null; expYear: string | null } | null;
 }
 
 export interface SubscriptionSummaryDto {
@@ -117,6 +122,8 @@ export interface DowngradePreviewEnrollmentDto {
   name: string;
   publicId: string | null;
   enrollmentDate: string;
+  /** e.g. "JSS 1 A" */
+  className: string;
 }
 
 export interface DowngradePreviewDto {
@@ -130,6 +137,8 @@ export interface DowngradePreviewDto {
   enrollments: DowngradePreviewEnrollmentDto[];
   requiresStudentPick: boolean;
   pickExactly: number;
+  /** Staff who lose access on Free, newest first */
+  staffToPause: { id: string; name: string; role: 'Teacher' | 'Admin' }[];
 }
 
 export interface ToolAccessResultDto {

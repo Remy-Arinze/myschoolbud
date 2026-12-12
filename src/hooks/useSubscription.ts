@@ -27,7 +27,7 @@ export interface SubscriptionManagement {
   pricing: PricingResponse | null;
 
   // Upgrade flow
-  upgrade: (tier: SubscriptionTier, isYearly: boolean) => Promise<{ success: boolean; url?: string; error?: string }>;
+  upgrade: (tier: SubscriptionTier, isYearly: boolean, callbackUrl?: string, autoRenew?: boolean) => Promise<{ success: boolean; url?: string; error?: string }>;
   isUpgrading: boolean;
 
   // Helper functions
@@ -126,7 +126,8 @@ export function useSubscription(): SubscriptionManagement {
   const upgrade = useCallback(async (
     tier: SubscriptionTier,
     isYearly: boolean,
-    callbackUrl?: string
+    callbackUrl?: string,
+    autoRenew = true,
   ): Promise<{ success: boolean; url?: string; error?: string }> => {
     if (tier === SubscriptionTier.FREE) {
       return { success: false, error: 'Cannot upgrade to free tier' };
@@ -143,7 +144,7 @@ export function useSubscription(): SubscriptionManagement {
         (typeof window !== 'undefined'
           ? `${window.location.origin}/dashboard/school/subscription/callback`
           : undefined);
-      const result = await initializePayment({ tier, isYearly, callbackUrl: resolvedCallback }).unwrap();
+      const result = await initializePayment({ tier, isYearly, callbackUrl: resolvedCallback, autoRenew }).unwrap();
 
       if (result.success && result.data?.authorizationUrl) {
         return { success: true, url: result.data.authorizationUrl };
@@ -164,7 +165,7 @@ export function useSubscription(): SubscriptionManagement {
       { feature: 'Teachers', free: '10', pro: '80', proPlus: '150' },
       { feature: 'Admins', free: '2', pro: '20', proPlus: '35' },
       { feature: 'Core Platform', free: true, pro: true, proPlus: true },
-      { feature: 'Myschoolbud AI Generation', free: false, pro: true, proPlus: true },
+      { feature: 'Schoolbud AI Generation', free: false, pro: true, proPlus: true },
       { feature: 'RollCall', free: false, pro: false, proPlus: true },
       { feature: 'Bursary Pro', free: 'Basic', pro: 'Full', proPlus: 'Full' },
       { feature: 'AI Credits/Month', free: '0', pro: '10,000', proPlus: '25,000' },

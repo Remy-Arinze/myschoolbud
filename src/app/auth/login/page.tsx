@@ -177,7 +177,7 @@ function LoginContent() {
       }
     } catch (err) {
       if (err instanceof TypeError && (err.message === 'Failed to fetch' || err.message === 'NetworkError when attempting to fetch resource')) {
-        setError("We're having trouble connecting to Myschoolbud services. Please check your internet connection or the server status.");
+        setError("We're having trouble connecting to Schoolbud services. Please check your internet connection or the server status.");
       } else {
         setError(err instanceof Error ? err.message : 'An error occurred');
       }
@@ -244,7 +244,7 @@ function LoginContent() {
       }
     } catch (err) {
       if (err instanceof TypeError && (err.message === 'Failed to fetch' || err.message === 'NetworkError when attempting to fetch resource')) {
-        setError("We're having trouble connecting to Myschoolbud services. Please check your internet connection or the server status.");
+        setError("We're having trouble connecting to Schoolbud services. Please check your internet connection or the server status.");
       } else {
         setError(err instanceof Error ? err.message : 'OTP verification failed');
       }
@@ -350,7 +350,7 @@ function LoginContent() {
             )}
             {branding && !branding.hidePlatformMark && (
               <p className="text-center text-xs text-[var(--light-text-muted)] dark:text-[var(--dark-text-muted)] mb-2">
-                Powered by Myschoolbud
+                Powered by Schoolbud
               </p>
             )}
 

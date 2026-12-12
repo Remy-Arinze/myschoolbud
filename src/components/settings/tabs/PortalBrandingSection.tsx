@@ -146,7 +146,7 @@ export function PortalBrandingSection() {
           </Button>
         </div>
         <p className="mt-2" style={settingsText.body}>
-          Used for buttons and highlights in your school portal. Reset to the Myschoolbud blue anytime.
+          Used for buttons and highlights in your school portal. Reset to the Schoolbud blue anytime.
         </p>
         */}
         <Label>Login tagline</Label>
@@ -156,7 +156,7 @@ export function PortalBrandingSection() {
         </p>
         <label className="flex items-center gap-2 mt-4" style={settingsText.body}>
           <Checkbox checked={hidePlatformMark} disabled={!paid} onCheckedChange={(v) => setHidePlatformMark(!!v)} />
-          Hide “Powered by Myschoolbud” {paid ? '' : '(Pro Plus)'}
+          Hide “Powered by Schoolbud” {paid ? '' : '(Pro Plus)'}
         </label>
         <Button className="mt-4" onClick={saveBranding} disabled={saving}>Save branding</Button>
       </SettingsSection>

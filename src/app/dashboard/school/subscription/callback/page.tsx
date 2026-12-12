@@ -1,4 +1,7 @@
 'use client';
+import { useDispatch } from 'react-redux';
+import { apiSlice } from '@/lib/store/api/apiSlice';
+import type { AppDispatch } from '@/lib/store/store';
 
 import { useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -14,6 +17,7 @@ export default function SubscriptionCallbackPage() {
   const [message, setMessage] = useState('Verifying your payment...');
   
   const [verifyPayment] = useLazyVerifyPaymentQuery();
+  const dispatch = useDispatch<AppDispatch>();
 
   useEffect(() => {
     const reference = searchParams.get('reference') || searchParams.get('trxref');
@@ -29,6 +33,8 @@ export default function SubscriptionCallbackPage() {
         const result = await verifyPayment(reference).unwrap();
         
         if (result.success && result.data.success) {
+          // The plan, card and seats all changed: drop every cached billing view
+          dispatch(apiSlice.util.invalidateTags(['Subscription', 'SubscriptionPlan', 'School']));
           setStatus('success');
           setMessage('Payment successful! Your subscription has been upgraded.');
           
@@ -47,7 +53,7 @@ export default function SubscriptionCallbackPage() {
     };
 
     verify();
-  }, [searchParams, verifyPayment, router]);
+  }, [searchParams, verifyPayment, router, dispatch]);
 
   const statusConfig = {
     verifying: {

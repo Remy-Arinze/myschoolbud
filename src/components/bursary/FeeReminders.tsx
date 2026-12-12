@@ -422,7 +422,7 @@ function Delivery({ data, canAdmin }: { data: { enabled: boolean; emailFeeNotice
 
   return (
     <div className="space-y-5">
-      <Panel title="Delivery" description="Every student already sees bills, receipts and reminders in their Myschoolbud account. These decide what happens on top of that.">
+      <Panel title="Delivery" description="Every student already sees bills, receipts and reminders in their Schoolbud account. These decide what happens on top of that.">
         <div className="space-y-4">
           <SwitchRow
             icon={BellRing}
@@ -435,7 +435,7 @@ function Delivery({ data, canAdmin }: { data: { enabled: boolean; emailFeeNotice
           <SwitchRow
             icon={Mail}
             title="Also email the student"
-            body="A copy of every bill, receipt and reminder goes to the student’s email address, not only their Myschoolbud account."
+            body="A copy of every bill, receipt and reminder goes to the student’s email address, not only their Schoolbud account."
             on={data.emailFeeNotices}
             disabled={!canAdmin || isLoading}
             onChange={(v) => save({ emailFeeNotices: v }, v ? 'Fee emails on' : 'Fee emails off')}
@@ -443,7 +443,7 @@ function Delivery({ data, canAdmin }: { data: { enabled: boolean; emailFeeNotice
           <SwitchRow
             icon={Users}
             title="Email parents and guardians"
-            body={data.emailFeeNotices ? 'Parents or guardians listed on the student’s profile get the same emails. They don’t need a Myschoolbud account.' : 'Turn on “Also email the student” first. Parents and guardians get a copy of those emails.'}
+            body={data.emailFeeNotices ? 'Parents or guardians listed on the student’s profile get the same emails. They don’t need a Schoolbud account.' : 'Turn on “Also email the student” first. Parents and guardians get a copy of those emails.'}
             on={data.emailGuardians}
             disabled={!canAdmin || isLoading || !data.emailFeeNotices}
             onChange={(v) => save({ emailGuardians: v }, v ? 'Guardians will be copied' : 'Guardians won’t be copied')}

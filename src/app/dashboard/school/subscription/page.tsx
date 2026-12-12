@@ -9,6 +9,7 @@ import { Zap, ShieldCheck, ChevronDown, Coins } from 'lucide-react';
 
 import { useCurrentAdminPermissions } from '@/hooks/usePermissions';
 import { AiUsageHistory } from '@/components/subscriptions/AiUsageHistory';
+import { AutoRenewPanel } from '@/components/subscriptions/AutoRenewPanel';
 import { cn } from '@/lib/utils';
 
 function formatSeatUse(used: number | undefined, max: number | undefined) {
@@ -16,6 +17,19 @@ function formatSeatUse(used: number | undefined, max: number | undefined) {
   if (max == null) return current.toLocaleString();
   if (max === -1) return `${current.toLocaleString()} / Unlimited`;
   return `${current.toLocaleString()} / ${max.toLocaleString()}`;
+}
+
+/** A date people can act on: with the time when it's close (short test periods, the last day). */
+function whenLabel(raw: string | null | undefined) {
+  if (!raw) return '';
+  const d = new Date(raw);
+  const soon = Math.abs(d.getTime() - Date.now()) < 2 * 86_400_000;
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    ...(soon ? { hour: '2-digit', minute: '2-digit' } : {}),
+  });
 }
 
 function isAtSeatCap(used: number | undefined, max: number | undefined) {
@@ -44,7 +58,7 @@ export default function SubscriptionPage() {
   if (!isPrincipal) {
     return (
       <div className="p-8 max-w-7xl mx-auto text-center py-20">
-        <div className="bg-light-card dark:bg-dark-surface rounded-3xl border border-light-border dark:border-dark-border p-12 shadow-sm">
+        <div className="bg-light-card dark:bg-dark-surface rounded-3xl border border-light-border dark:border-dark-border p-12">
           <ShieldCheck className="w-16 h-16 text-light-text-muted dark:text-dark-text-muted mx-auto mb-6 opacity-20" />
           <h1 className="text-2xl font-bold text-light-text-primary dark:text-dark-text-primary mb-4">
             Access Restricted
@@ -88,7 +102,7 @@ export default function SubscriptionPage() {
     <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-12">
       {/* Header section */}
       <FadeInUp from={{ opacity: 0, y: 20 }} to={{ opacity: 1, y: 0 }} duration={0.6}>
-        <div className="relative overflow-hidden rounded-3xl bg-light-card dark:bg-dark-surface border border-light-border dark:border-dark-">
+        <div className="relative overflow-hidden rounded-3xl bg-light-card dark:bg-dark-surface border border-light-border dark:border-dark-border">
           <div className="relative p-8 md:p-12">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
 
@@ -98,38 +112,36 @@ export default function SubscriptionPage() {
                   const isExpired = phase === 'ADMIN_ACTION_REQUIRED';
                   const isGrace = phase === 'GRACE_PERIOD';
                   return (
-                    <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border ${
+                    <div className={cn(
+                      'inline-flex items-center gap-2 rounded-full border px-3 py-1.5',
                       isExpired
-                        ? 'bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800'
+                        ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-400'
                         : isGrace
-                        ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800'
-                        : 'bg-light-bg dark:bg-dark-bg text-light-text-secondary dark:text-dark-text-secondary border-light-border dark:border-dark-border'
-                    }`} style={{ fontSize: 'var(--text-small)' }}>
-                      <span className="relative flex h-2 w-2">
-                        <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                          isExpired ? 'bg-red-400' : isGrace ? 'bg-amber-400' : 'bg-emerald-400'
-                        }`}></span>
-                        <span className={`relative inline-flex rounded-full h-2 w-2 ${
-                          isExpired ? 'bg-red-500' : isGrace ? 'bg-amber-500' : 'bg-emerald-500'
-                        }`}></span>
-                      </span>
-                      {isExpired ? 'Subscription expired' : isGrace ? 'Grace period active' : 'Subscription active'}
+                          ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300'
+                          : 'border-light-border bg-light-bg text-light-text-secondary dark:border-dark-border dark:bg-dark-bg dark:text-dark-text-secondary',
+                    )} style={{ fontSize: 'var(--text-small)' }}>
+                      <span className={cn('h-2 w-2 rounded-full', isExpired ? 'bg-red-500' : isGrace ? 'bg-amber-500' : 'bg-emerald-500')} />
+                      {isExpired ? 'Plan ended' : isGrace ? 'Plan ended · grace time running' : tier === SubscriptionTier.FREE ? 'Free plan' : 'Plan active'}
                     </div>
                   );
                 })()}
                 <div className="flex items-center gap-2">
                   <h1 className="font-extrabold tracking-tight text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-page-title)' }}>
-                    Billing & Plans
+                    Plan & billing
                   </h1>
                   <HelpVideoButton tutorial="subscription" />
                 </div>
                 <p className="text-light-text-secondary dark:text-dark-text-secondary leading-relaxed" style={{ fontSize: 'var(--text-body)' }}>
-                  Manage your subscription, track your AI token consumption, and unlock the full potential of Myschoolbud.
+                  {summary?.billing?.phase === 'ADMIN_ACTION_REQUIRED'
+                    ? 'Your paid plan has ended and the dashboard is paused. Renew to carry on as you were, or move to the Free plan.'
+                    : summary?.billing?.phase === 'GRACE_PERIOD'
+                      ? `Your paid plan has ended. Everything keeps working until ${whenLabel(summary?.billing?.graceEndsAt)}; renew before then to avoid any pause.`
+                      : 'Your plan, the seats it gives you, and how your school uses Schoolbud AI.'}
                 </p>
               </div>
 
               {/* Current Plan Overview Card inside header */}
-              <div className={`shrink-0 w-full md:w-80 p-6 rounded-2xl ${currentTierInfo.bgClass} border border-light-border dark:border-dark-border shadow-sm`}>
+              <div className={`shrink-0 w-full md:w-80 p-6 rounded-2xl ${currentTierInfo.bgClass} border border-light-border dark:border-dark-border`}>
                 <div className="flex justify-between items-start mb-4">
                   <div>
                     <p className="uppercase tracking-widest text-light-text-muted dark:text-dark-text-muted mb-1" style={{ fontSize: 'var(--text-small)' }}>
@@ -141,38 +153,26 @@ export default function SubscriptionPage() {
                   </div>
                 </div>
 
-                {subscription?.endDate && (() => {
-                  const endDate = new Date(subscription.endDate);
-                  const isExpired = endDate.getTime() < Date.now();
-                  const isRecurring = summary?.billing?.isRecurring;
-                  const formattedDate = endDate.toLocaleDateString('en-GB', {
-                    day: 'numeric',
-                    month: 'long',
-                    year: 'numeric',
-                  });
+                {subscription?.endDate && tier !== SubscriptionTier.FREE && (() => {
+                  const ended = new Date(subscription.endDate).getTime() < Date.now();
+                  const isRecurring = summary?.billing?.autoRenew;
                   return (
                     <div className="space-y-2 mb-6">
                       <p className="font-medium text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-small)' }}>
-                        {isExpired ? (
-                          <span className="text-red-600 dark:text-red-400 font-semibold">
-                            Expired on {formattedDate}
-                          </span>
+                        {ended ? (
+                          <span className="font-semibold text-red-600 dark:text-red-400">Ended {whenLabel(subscription.endDate)}</span>
                         ) : (
                           <>
-                            {isRecurring ? 'Next charge on' : 'Renews on'}{' '}
-                            <span className="font-bold">{formattedDate}</span>
+                            {isRecurring ? 'Next charge' : 'Paid until'}{' '}
+                            <span className="font-bold">{whenLabel(subscription.endDate)}</span>
                           </>
                         )}
                       </p>
-                      {isRecurring && (
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50 text-[10px] font-bold uppercase tracking-wider">
-                          <Zap className="w-3 h-3" />
-                          Auto-Renew On
-                        </div>
-                      )}
                     </div>
                   );
                 })()}
+
+                {tier !== SubscriptionTier.FREE && <AutoRenewPanel billing={summary?.billing} />}
 
                 <div className="space-y-3 pt-4 border-t border-light-border dark:border-dark-border">
                   <div className="flex justify-between items-center" style={{ fontSize: 'var(--text-body)' }}>
@@ -209,7 +209,7 @@ export default function SubscriptionPage() {
                     </span>
                   </div>
                   <div className="flex justify-between items-center" style={{ fontSize: 'var(--text-body)' }}>
-                    <span className="text-light-text-secondary dark:text-dark-text-secondary font-medium">Myschoolbud AI Tokens</span>
+                    <span className="text-light-text-secondary dark:text-dark-text-secondary font-medium">Schoolbud AI credits</span>
                     <span className="font-bold tabular-nums text-light-text-primary dark:text-dark-text-primary">
                       {aiCredits.remaining === -1 ? 'Unlimited' : `${aiCredits.remaining.toLocaleString()}`}
                       {aiCredits.total > 0 && aiCredits.total !== -1 && (
@@ -237,7 +237,7 @@ export default function SubscriptionPage() {
             <div className="bg-light-card dark:bg-dark-surface rounded-3xl border border-light-border dark:border-dark-border p-8">
               <h4 className="font-bold text-light-text-primary dark:text-dark-text-primary mb-6 flex items-center gap-2">
                 <Coins className="w-4 h-4 text-amber-500" />
-                Myschoolbud AI Tokens Rate
+                What AI work costs
               </h4>
               <div className="space-y-4">
                 {[
@@ -263,10 +263,10 @@ export default function SubscriptionPage() {
       <FadeInUp from={{ opacity: 0, scale: 0.95 }} to={{ opacity: 1, scale: 1 }} duration={0.6} delay={0.1}>
         <div className="text-center mb-10 mt-16">
           <h2 className="font-extrabold text-light-text-primary dark:text-dark-text-primary mb-4 text-lg">
-            {tier === SubscriptionTier.FREE ? 'Upgrade your workflow' : 'Manage your scaling'}
+            {tier === SubscriptionTier.FREE ? 'Choose a plan' : 'Your plan and the others'}
           </h2>
           <p className="text-light-text-secondary dark:text-dark-text-secondary max-w-2xl mx-auto" style={{ fontSize: 'var(--text-body)' }}>
-            Myschoolbud AI generates high-quality curriculum, quizzes, and automated essay grades so your teachers can focus on teaching.
+            Every plan keeps all your records. Paid plans add more seats and Schoolbud AI for lesson notes, questions and marking.
           </p>
         </div>
 
@@ -297,19 +297,27 @@ export default function SubscriptionPage() {
               {[
                 {
                   q: 'What happens when I upgrade?',
-                  a: 'Your new plan activates immediately. You get instant access to the Myschoolbud AI engine and your AI credits align to the new tier\'s allowance (e.g., 10,000 Myschoolbud credits on Pro), with any unused balance from the prior paid period rolled in on renewal where applicable.'
+                  a: 'Your new plan starts straight away, with its seats and AI credits. The time left on your old plan comes off the price, and your unused credits carry over.'
                 },
                 {
                   q: 'How do AI Credits work?',
-                  a: 'Every time a teacher generates a lesson plan, quiz, or grades an essay, Myschoolbud credits are consumed based on model usage. Higher tiers include larger monthly credit pools (e.g., 25,000 on Pro+).'
+                  a: 'Every time a teacher generates a lesson plan, quiz, or grades an essay, Schoolbud credits are consumed based on model usage. Higher tiers include larger monthly credit pools (e.g., 25,000 on Pro+).'
                 },
                 {
-                  q: 'What if we run out of tokens mid-month?',
-                  a: 'Your token bank resets automatically at the start of your billing cycle. If you hit your limit early, contact us or use the "Top Up" feature (coming soon) to buy discounted Token Packs instantly.'
+                  q: 'What if we run out of credits before the period ends?',
+                  a: 'Credits refill when you renew, and unused credits carry over. If you run out early, get in touch and we will top you up.'
                 },
                 {
-                  q: 'Can I downgrade my plan?',
-                  a: 'Yes, you can cancel or downgrade at any time. Your current plan will remain active for the remainder of the billing period.'
+                  q: 'How does auto-renew work?',
+                  a: 'When you pay by card with "Renew automatically" ticked, we keep a secure token from Paystack (never your card number) and charge it when your plan ends. We email you a few days before each charge and send a receipt after. Turn it off or remove the card any time on this page.'
+                },
+                {
+                  q: 'What happens when our plan ends?',
+                  a: 'Everything keeps working for a short grace time. After that the dashboard pauses until you renew or move to the Free plan. Nothing is deleted either way.'
+                },
+                {
+                  q: 'Can we move to a smaller plan?',
+                  a: 'Yes, when your current paid period ends. Until then you keep everything you paid for. Moving to Free keeps all your records; if you have more students than Free allows, you choose who stays active and the rest wait until you upgrade again.'
                 }
               ].map((faq, i) => (
                 <details key={i} className="group overflow-hidden rounded-2xl bg-light-bg dark:bg-dark-bg border border-light-border dark:border-dark-border">

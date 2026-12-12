@@ -44,7 +44,7 @@ export function WordedLogo({
           textClassName,
         )}
       >
-        Myschoolbud
+        Schoolbud
       </span>
     </span>
   );

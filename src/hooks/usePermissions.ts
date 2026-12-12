@@ -295,6 +295,9 @@ export const ROUTE_PERMISSIONS: Record<string, { resource: PermissionResource; t
   // Transfers (new)
   '/dashboard/school/transfers': { resource: PermissionResource.TRANSFERS, type: PermissionType.READ },
 
+  // Results (score sheets, release, report cards)
+  '/dashboard/school/results': { resource: PermissionResource.GRADES, type: PermissionType.READ },
+
   // Bursary (prefix match covers every sub-page; writes are gated per action)
   '/dashboard/school/bursary': { resource: PermissionResource.BURSARY, type: PermissionType.READ },
 

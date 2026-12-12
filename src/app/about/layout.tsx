@@ -1,14 +1,12 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'About Our Mission',
-  description: "Learn about Myschoolbud's mission to build the digital infrastructure for African education. We are creating a lifelong Chain-of-Trust for student records.",
+  title: 'About us',
+  description:
+    'Schoolbud is school management software built in Lagos for Nigerian primary and secondary schools: results, fees, timetables, admissions and teaching in one place.',
+  alternates: { canonical: '/about' },
 };
 
-export default function AboutLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return <>{children}</>;
+export default function AboutLayout({ children }: { children: React.ReactNode }) {
+  return children;
 }

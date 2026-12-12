@@ -1,6 +1,8 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { isMarketingPath } from '@/lib/marketingRoutes';
 
 export type Theme = 'light' | 'dark' | 'system';
 
@@ -33,6 +35,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('light');
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [mounted, setMounted] = useState(false);
+  const pathname = usePathname();
+  const marketing = isMarketingPath(pathname);
 
   useEffect(() => {
     const stored = localStorage.getItem('agora-theme') as Theme | null;
@@ -42,9 +46,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     setThemeState(initial);
     setResolvedTheme(resolved);
-    applyTheme(resolved);
     setMounted(true);
   }, []);
+
+  // Public pages are always light; everything else follows the user's choice
+  useEffect(() => {
+    if (!mounted) return;
+    applyTheme(marketing ? 'light' : resolvedTheme);
+  }, [mounted, marketing, resolvedTheme]);
 
   // Listen for OS-level changes when theme is 'system'
   useEffect(() => {
@@ -54,7 +63,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       if (theme === 'system') {
         const resolved = e.matches ? 'dark' : 'light';
         setResolvedTheme(resolved);
-        applyTheme(resolved);
       }
     };
     mq.addEventListener('change', handler);
@@ -65,7 +73,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const resolved = newTheme === 'system' ? getSystemPreference() : newTheme;
     setThemeState(newTheme);
     setResolvedTheme(resolved);
-    applyTheme(resolved);
     // Always persist the chosen mode — including 'system' — so it survives reload
     localStorage.setItem('agora-theme', newTheme);
   };

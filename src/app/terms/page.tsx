@@ -1,4 +1,3 @@
-'use client';
 
 import Link from 'next/link';
 import { Shield } from 'lucide-react';
@@ -41,14 +40,14 @@ export default function TermsOfService() {
             title="Terms of Service"
             icon={Shield}
             lastUpdated="5 September 2026"
-            intro="These Terms of Service govern access to Myschoolbud, including school portals, parent and student accounts, admissions, transfers, billing, and Lois (our AI tools). Please read them with our Privacy Policy."
+            intro="These Terms of Service govern access to Schoolbud, including school portals, parent and student accounts, admissions, transfers, billing, and Lois (our AI tools). Please read them with our Privacy Policy."
             toc={TOC}
             otherLegalHref="/privacy"
             otherLegalLabel="Privacy Policy"
         >
             <LegalSection id="agreement" title="1. Agreement to these Terms">
                 <p>
-                    These Terms of Service (the <strong>Terms</strong>) are a contract between you and Myschoolbud,
+                    These Terms of Service (the <strong>Terms</strong>) are a contract between you and Schoolbud,
                     operating from Lagos, Nigeria (the <strong>Company</strong>, <strong>we</strong>, <strong>us</strong>,
                     or <strong>our</strong>). By creating an account, inviting users, submitting an admission form,
                     clicking to accept, or otherwise using myschoolbud.com, a school subdomain, or a connected custom
@@ -99,11 +98,11 @@ export default function TermsOfService() {
 
             <LegalSection id="service" title="3. Description of the Platform">
                 <p>
-                    Myschoolbud is a multi-tenant school management and academic identity system. Depending on the
+                    Schoolbud is a multi-tenant school management and academic identity system. Depending on the
                     Institution&apos;s plan and settings, the Platform may include:
                 </p>
                 <LegalList>
-                    <li>School setup, branding, and a portal at a Myschoolbud subdomain or verified custom domain.</li>
+                    <li>School setup, branding, and a portal at a Schoolbud subdomain or verified custom domain.</li>
                     <li>Staff, class, timetable, attendance, assessment, curriculum, and scheme-of-work tools.</li>
                     <li>Student records, guardians, health notes the school chooses to store, photos, and files.</li>
                     <li>Public or shared admission applications.</li>
@@ -154,7 +153,7 @@ export default function TermsOfService() {
             <LegalSection id="identity" title="5. Academic Identity and the Chain-of-Trust">
                 <p>
                     The Platform is built so a student can carry a portable academic profile (the{' '}
-                    <strong>Academic Identity</strong>) between Institutions in the Myschoolbud network. Schools enter
+                    <strong>Academic Identity</strong>) between Institutions in the Schoolbud network. Schools enter
                     and verify enrolments, grades, attendance, and related records. We log provenance so a later school
                     can see that a record was issued by a named Institution.
                 </p>
@@ -180,7 +179,7 @@ export default function TermsOfService() {
                     <li>Accuracy of names, dates of birth, enrolments, grades, attendance, and fees it enters.</li>
                     <li>Obtaining parental or guardian authority for minors, including photo and health data.</li>
                     <li>Final decisions on admissions, promotion, discipline, and published results.</li>
-                    <li>Informing families how the school uses Myschoolbud, in line with its own policies.</li>
+                    <li>Informing families how the school uses Schoolbud, in line with its own policies.</li>
                 </LegalList>
                 <LegalH3>6.2 Staff</LegalH3>
                 <p>
@@ -219,13 +218,13 @@ export default function TermsOfService() {
             <LegalSection id="admissions" title="8. Admissions">
                 <p>
                     An Institution may publish an admission form (including on a school portal). Submitting that form
-                    sends the application to that Institution through Myschoolbud. The applicant (or their parent)
+                    sends the application to that Institution through Schoolbud. The applicant (or their parent)
                     agrees that:
                 </p>
                 <LegalList>
                     <li>The information is true and complete to the best of their knowledge.</li>
                     <li>The Institution may review, accept, or decline the application.</li>
-                    <li>Myschoolbud processes the submission as described in the Privacy Policy.</li>
+                    <li>Schoolbud processes the submission as described in the Privacy Policy.</li>
                     <li>The Institution&apos;s own admission rules still apply.</li>
                 </LegalList>
                 <p>
@@ -271,7 +270,7 @@ export default function TermsOfService() {
 
             <LegalSection id="ai" title="10. Lois and other AI tools">
                 <p>
-                    Lois is Myschoolbud&apos;s education assistant. Paid plans may include AI credits (sometimes
+                    Lois is Schoolbud&apos;s education assistant. Paid plans may include AI credits (sometimes
                     described as tokens). Credits are consumed by the complexity of the task (for example grading an
                     essay versus generating a short quiz). Unused credits expire at the end of the billing cycle unless
                     the plan says otherwise.
@@ -309,7 +308,7 @@ export default function TermsOfService() {
                 <LegalH3>11.3 Bud (student learning companion)</LegalH3>
                 <p>
                     Bud is an optional, student-paid add-on. It is not included in school fees or the Institution&apos;s
-                    Myschoolbud subscription. A student (or a parent using the student&apos;s checkout email) may
+                    Schoolbud subscription. A student (or a parent using the student&apos;s checkout email) may
                     subscribe separately via Paystack. Cancelling or locking a school plan does not cancel Bud.
                     Students can rename the companion in chat. Bud does not write formal assessments.
                 </p>
@@ -335,7 +334,7 @@ export default function TermsOfService() {
                 <LegalH3>11.6 School fees versus our subscription</LegalH3>
                 <p>
                     Tuition and other school fees charged to parents are the Institution&apos;s matter. Debt balances
-                    stored on the Platform are school bookkeeping, not charges payable to Myschoolbud.
+                    stored on the Platform are school bookkeeping, not charges payable to Schoolbud.
                 </p>
             </LegalSection>
 
@@ -368,7 +367,7 @@ export default function TermsOfService() {
 
             <LegalSection id="ip" title="14. Intellectual property and licences">
                 <p>
-                    The Platform, including software, design, Lois, and the Myschoolbud name and marks, is owned by us
+                    The Platform, including software, design, Lois, and the Schoolbud name and marks, is owned by us
                     or our licensors. These Terms give you a limited, non-exclusive, non-transferable licence to use
                     the Platform for the Institution&apos;s education operations, for as long as the account remains in
                     good standing.
@@ -439,7 +438,7 @@ export default function TermsOfService() {
 
             <LegalSection id="indemnity" title="19. Indemnity">
                 <p>
-                    The Institution will defend and indemnify Myschoolbud against claims, losses, and reasonable legal
+                    The Institution will defend and indemnify Schoolbud against claims, losses, and reasonable legal
                     fees arising from: (a) data it uploads or instructs us to process; (b) its failure to obtain
                     required consent for children, photos, or health information; (c) its users&apos; breach of these
                     Terms; or (d) content on its portal or custom domain, except to the extent we caused the claim by
@@ -470,7 +469,7 @@ export default function TermsOfService() {
                     Questions about these Terms, institutional tenants, or the Chain-of-Trust:
                 </p>
                 <LegalContactCard
-                    title="Myschoolbud Legal and Operations"
+                    title="Schoolbud Legal and Operations"
                     lines={[
                         <>
                             Email:{' '}

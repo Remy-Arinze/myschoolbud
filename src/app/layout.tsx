@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Montserrat, Geist } from 'next/font/google';
 import './globals.css';
 import StoreProvider from '@/lib/store/StoreProvider';
@@ -8,6 +8,7 @@ import { RumProvider } from '@/lib/observability/RumProvider';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PortalProvider } from '@/components/portal/PortalProvider';
 import { InlineScript } from '@/components/InlineScript';
+import { MARKETING_PATHS } from '@/lib/marketingRoutes';
 
 const montserrat = Montserrat({
   subsets: ['latin'],
@@ -23,60 +24,55 @@ const geistSans = Geist({
   display: 'swap',
 });
 
+const SITE_URL = 'https://www.myschoolbud.com';
+const SITE_DESCRIPTION =
+  'School management software for Nigerian primary and secondary schools: report cards and results, school fees and receipts, timetables, admissions and lesson planning, with an AI assistant built in.';
+
 export const metadata: Metadata = {
-  metadataBase: new URL('https://www.myschoolbud.com'),
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Myschoolbud | Global Student Identity Ledger & School Management System',
-    template: '%s | Myschoolbud'
+    default: 'Schoolbud | School Management Software for Nigerian Schools',
+    template: '%s | Schoolbud',
   },
-  description: 'Myschoolbud creates a borderless academic identity for every student, turning static paper trails into a living, portable digital profile secured by a global student ledger.',
-  applicationName: 'Myschoolbud',
+  description: SITE_DESCRIPTION,
+  applicationName: 'Schoolbud',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Myschoolbud',
+    title: 'Schoolbud',
   },
   keywords: [
-    'Digital Student Identity',
-    'Global Student Ledger',
-    'School Management System',
-    'Digital Transcripts',
-    'Academic Identity',
-    'Verified Education Records',
-    'EdTech Africa',
-    'Student Data Portability',
-    'Immutable Academic Records',
-    'Blockchain Education Registry',
+    'school management software Nigeria',
+    'school management system',
+    'school portal',
+    'report card software',
+    'result computation software',
+    'school fees payment',
+    'school timetable generator',
+    'online school admission',
+    'CBT software for schools',
+    'NERDC scheme of work',
+    'Schoolbud',
     'Myschoolbud',
   ],
-  authors: [{ name: 'Myschoolbud Team' }],
-  creator: 'Myschoolbud',
-  publisher: 'Myschoolbud',
-  alternates: {
-    canonical: '/',
-  },
+  authors: [{ name: 'Schoolbud' }],
+  creator: 'Schoolbud',
+  publisher: 'Schoolbud',
   openGraph: {
     type: 'website',
-    locale: 'en_US',
-    url: 'https://www.myschoolbud.com',
-    siteName: 'Myschoolbud',
-    title: 'Myschoolbud - The Digital Chain-of-Trust for Education',
-    description: 'A borderless academic identity for every student. Secured, portable, and immutable records on a global ledger.',
-    images: [
-      {
-        url: '/assets/logos/agora_main.png',
-        width: 1200,
-        height: 630,
-        alt: 'Myschoolbud - Digital Education Identity',
-      },
-    ],
+    locale: 'en_NG',
+    url: SITE_URL,
+    siteName: 'Schoolbud',
+    title: 'Schoolbud: run your whole school from one place',
+    description:
+      'Results, school fees, timetables and admissions for Nigerian schools, with an assistant that knows your school.',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Myschoolbud - Digital Education Identity',
-    description: 'Transforming traditional transcripts into a lifelong asset. Verified, immutable, and instantly accessible student data.',
-    images: ['/assets/logos/agora_main.png'],
+    title: 'Schoolbud: run your whole school from one place',
+    description:
+      'Results, school fees, timetables and admissions for Nigerian schools, with an assistant that knows your school.',
   },
   icons: {
     icon: [
@@ -84,14 +80,15 @@ export const metadata: Metadata = {
       { url: '/assets/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
       { url: '/assets/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
     ],
-    apple: [
-      { url: '/assets/apple-touch-icon.png' },
-    ],
+    apple: [{ url: '/assets/apple-touch-icon.png' }],
   },
   other: {
     'mobile-web-app-capable': 'yes',
-    'theme-color': '#2490FD',
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#007FFF',
 };
 
 export default function RootLayout({
@@ -108,7 +105,10 @@ export default function RootLayout({
               try {
                 var stored = localStorage.getItem('agora-theme');
                 var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                var theme = stored === 'dark' ? 'dark'
+                var path = location.pathname.replace(/\\/+$/, '') || '/';
+                var marketing = ${JSON.stringify(MARKETING_PATHS)}.indexOf(path) !== -1;
+                var theme = marketing ? 'light'
+                          : stored === 'dark' ? 'dark'
                           : stored === 'system' ? (prefersDark ? 'dark' : 'light')
                           : 'light';
                 if (theme === 'dark') {
@@ -121,37 +121,51 @@ export default function RootLayout({
               } catch (e) {}
             `}
         />
-        {/* Organization Schema */}
+        {/* Structured data: who we are and what the product is */}
         <InlineScript
           type="application/ld+json"
           html={JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'Organization',
-              name: 'Myschoolbud',
-              url: 'https://www.myschoolbud.com',
-              logo: 'https://www.myschoolbud.com/assets/logos/agora_main.png',
-              description: 'Myschoolbud creates a borderless academic identity for every student, anchoring educational history in a global student ledger.',
-              sameAs: [
-                'https://twitter.com/agora_edu',
-                'https://linkedin.com/company/agora-edu'
-              ]
-            }).replace(/</g, '\\u003c')}
-        />
-        {/* Service/Product Schema */}
-        <InlineScript
-          type="application/ld+json"
-          html={JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'Service',
-              name: 'Myschoolbud Student Identity Ledger',
-              provider: {
+            '@context': 'https://schema.org',
+            '@graph': [
+              {
                 '@type': 'Organization',
-                name: 'Myschoolbud'
+                '@id': `${SITE_URL}/#organization`,
+                name: 'Schoolbud',
+                alternateName: ['Myschoolbud', 'myschoolbud.com'],
+                url: SITE_URL,
+                logo: `${SITE_URL}/assets/android-chrome-512x512.png`,
+                email: 'support@myschoolbud.com',
+                contactPoint: {
+                  '@type': 'ContactPoint',
+                  contactType: 'customer support',
+                  email: 'support@myschoolbud.com',
+                  areaServed: 'NG',
+                  availableLanguage: ['English'],
+                },
+                address: { '@type': 'PostalAddress', addressLocality: 'Lagos', addressCountry: 'NG' },
               },
-              description: 'A unified management system that turns static paper trails into a living, portable digital profile for students.',
-              areaServed: 'Global',
-              serviceType: 'Education Management'
-            }).replace(/</g, '\\u003c')}
+              {
+                '@type': 'WebSite',
+                '@id': `${SITE_URL}/#website`,
+                url: SITE_URL,
+                name: 'Schoolbud',
+                alternateName: 'myschoolbud.com',
+                publisher: { '@id': `${SITE_URL}/#organization` },
+                inLanguage: 'en-NG',
+              },
+              {
+                '@type': 'SoftwareApplication',
+                name: 'Schoolbud',
+                applicationCategory: 'BusinessApplication',
+                applicationSubCategory: 'School management software',
+                operatingSystem: 'Web browser',
+                url: SITE_URL,
+                description: SITE_DESCRIPTION,
+                areaServed: { '@type': 'Country', name: 'Nigeria' },
+                publisher: { '@id': `${SITE_URL}/#organization` },
+              },
+            ],
+          }).replace(/</g, '\\u003c')}
         />
       </head>
       <body className={geistSans.className} suppressHydrationWarning={true}>

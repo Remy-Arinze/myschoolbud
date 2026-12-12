@@ -272,9 +272,34 @@ export interface PaginatedResponse<T> {
 }
 
 // RTK Query endpoints for schools
+export interface SchoolShowcase {
+  showcaseOnWebsite: boolean;
+  showcaseQuote: string | null;
+  showcaseQuoteBy: string | null;
+  showcaseOrder: number | null;
+  showcaseConsentAt: string | null;
+}
+
+export interface UpdateSchoolShowcaseInput {
+  enabled?: boolean;
+  quote?: string | null;
+  quoteBy?: string | null;
+  order?: number | null;
+}
+
 export const schoolsApi = apiSlice.injectEndpoints({
   overrideExisting: true,
   endpoints: (builder) => ({
+    // Public website showcase (super admin)
+    getSchoolShowcase: builder.query<ResponseDto<SchoolShowcase>, string>({
+      query: (id) => `/schools/${id}/showcase`,
+      providesTags: (_r, _e, id) => [{ type: 'SchoolShowcase', id }],
+    }),
+    updateSchoolShowcase: builder.mutation<ResponseDto<SchoolShowcase>, { id: string } & UpdateSchoolShowcaseInput>({
+      query: ({ id, ...body }) => ({ url: `/schools/${id}/showcase`, method: 'PATCH', body }),
+      invalidatesTags: (_r, _e, { id }) => [{ type: 'SchoolShowcase', id }],
+    }),
+
     // Get all schools with pagination
     getSchools: builder.query<ResponseDto<PaginatedResponse<School>>, PaginationParams | void>({
       query: (params) => {
@@ -708,6 +733,8 @@ export const schoolsApi = apiSlice.injectEndpoints({
 });
 
 export const {
+  useGetSchoolShowcaseQuery,
+  useUpdateSchoolShowcaseMutation,
   useGetSchoolsQuery,
   useGetSchoolQuery,
   useGetPendingSchoolsQuery,

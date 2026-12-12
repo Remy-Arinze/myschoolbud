@@ -1,0 +1,248 @@
+import { apiSlice } from './apiSlice';
+
+interface R<T> {
+  success: boolean;
+  data: T;
+  message?: string;
+}
+
+export type SheetStatus = 'OPEN' | 'SUBMITTED' | 'RETURNED';
+export type ClassStatus = 'OPEN' | 'CHECKED' | 'RELEASED';
+
+export interface ResultColumn {
+  key: string;
+  name: string;
+  weight: number;
+  gradeType: 'CA' | 'ASSIGNMENT' | 'EXAM';
+}
+
+export interface SheetCell {
+  value: number | null;
+  absent: boolean;
+  source: 'assessment' | 'manual' | null;
+  assessments: (string | null)[];
+  awaitingReview: string[];
+  manualScore: number | null;
+}
+
+export interface SheetRow {
+  enrollmentId: string;
+  name: string;
+  publicId: string | null;
+  cells: Record<string, SheetCell>;
+  total: number | null;
+  grade: string | null;
+  remark: string | null;
+  position: number | null;
+  complete: boolean;
+}
+
+export interface SubjectStats {
+  subjectId: string;
+  average: number | null;
+  highest: number | null;
+  lowest: number | null;
+  students: number;
+}
+
+export interface ScoreSheet {
+  subject: { id: string; name: string };
+  arm: { id: string; name: string };
+  term: { id: string; name: string };
+  status: SheetStatus;
+  returnReason: string | null;
+  columns: ResultColumn[];
+  fallbackColumns: boolean;
+  canEdit: boolean;
+  lockedReason: string | null;
+  rows: SheetRow[];
+  awaitingReview: number;
+  unplacedAssessments: { id: string; title: string; subjectId: string; type: string; maxScore: number }[];
+  unmatched: { assessmentName: string | null; score: number; maxScore: number }[];
+  stats: SubjectStats | null;
+}
+
+export interface ClassView {
+  term: { id: string; name: string; session: string };
+  arm: { id: string; name: string };
+  status: ClassStatus;
+  releasedAt: string | null;
+  reopenReason: string | null;
+  showPositions: boolean;
+  lockedReason: string | null;
+  can: { comment: boolean; principalComment: boolean; check: boolean; release: boolean; returnSheet: boolean };
+  subjects: {
+    id: string;
+    name: string;
+    teachers: string[];
+    status: SheetStatus;
+    returnReason: string | null;
+    stats: SubjectStats | null;
+    incomplete: number;
+  }[];
+  students: {
+    enrollmentId: string;
+    name: string;
+    publicId: string | null;
+    average: number | null;
+    position: number | null;
+    subjects: { subjectId: string; total: number | null; grade: string | null; complete: boolean; position: number | null }[];
+    attendance: { present: number; marked: number };
+    formTeacherComment: string | null;
+    principalComment: string | null;
+    suggestedPrincipalComment: string | null;
+  }[];
+  classSize: number;
+}
+
+export interface ResultsOverviewArm {
+  armId: string;
+  name: string;
+  formTeacher: string | null;
+  students: number;
+  subjects: number;
+  sheetsSubmitted: number;
+  sheetsReturned: number;
+  comments: number;
+  status: ClassStatus;
+  releasedAt: string | null;
+}
+
+export interface MyResultClass {
+  armId: string;
+  name: string;
+  isFormClass: boolean;
+  subjects: { id: string; name: string }[];
+}
+
+export interface ReleasedReport {
+  termId: string;
+  releasedAt: string;
+  report: any;
+}
+
+type ArmArgs = { schoolId: string; termId: string; armId: string };
+type SheetArgs = ArmArgs & { subjectId: string };
+const base = ({ schoolId, termId }: { schoolId: string; termId: string }) => `/schools/${schoolId}/results/terms/${termId}`;
+
+export const resultsApi = apiSlice.injectEndpoints({
+  endpoints: (builder) => ({
+    getResultsOverview: builder.query<R<{ arms: ResultsOverviewArm[] }>, { schoolId: string; termId: string }>({
+      query: (a) => base(a),
+      providesTags: ['Results'],
+    }),
+    getMyResultClasses: builder.query<R<{ arms: MyResultClass[] }>, { schoolId: string; termId: string }>({
+      query: (a) => `${base(a)}/mine`,
+      providesTags: ['Results'],
+    }),
+    getClassResults: builder.query<R<ClassView>, ArmArgs>({
+      query: (a) => `${base(a)}/arms/${a.armId}`,
+      providesTags: ['Results'],
+    }),
+    getScoreSheet: builder.query<R<ScoreSheet>, SheetArgs>({
+      query: (a) => `${base(a)}/arms/${a.armId}/sheets/${a.subjectId}`,
+      providesTags: ['Results'],
+    }),
+    saveScoreCell: builder.mutation<
+      R<{ row: SheetRow | null; stats: SubjectStats | null; rows: { enrollmentId: string; position: number | null }[] }>,
+      SheetArgs & { enrollmentId: string; columnKey: string; score: number | null; absent?: boolean }
+    >({
+      query: ({ schoolId, termId, armId, subjectId, ...body }) => ({
+        url: `${base({ schoolId, termId })}/arms/${armId}/sheets/${subjectId}/cells`,
+        method: 'PUT',
+        body,
+      }),
+      // The grid patches itself from the reply; other views refetch when opened
+    }),
+    submitScoreSheet: builder.mutation<R<{ status: SheetStatus; allSubjectsIn: boolean }>, SheetArgs>({
+      query: (a) => ({ url: `${base(a)}/arms/${a.armId}/sheets/${a.subjectId}/submit`, method: 'POST' }),
+      invalidatesTags: ['Results'],
+    }),
+    returnScoreSheet: builder.mutation<R<{ status: SheetStatus }>, SheetArgs & { reason: string }>({
+      query: ({ reason, ...a }) => ({ url: `${base(a)}/arms/${a.armId}/sheets/${a.subjectId}/return`, method: 'POST', body: { reason } }),
+      invalidatesTags: ['Results'],
+    }),
+    placeAssessment: builder.mutation<R<unknown>, { schoolId: string; assessmentId: string; columnKey: string | null }>({
+      query: ({ schoolId, assessmentId, columnKey }) => ({
+        url: `/schools/${schoolId}/results/assessments/${assessmentId}/column`,
+        method: 'PUT',
+        body: { columnKey },
+      }),
+      invalidatesTags: ['Results', 'Assessments'],
+    }),
+    saveResultComments: builder.mutation<
+      R<{ saved: number }>,
+      ArmArgs & { items: { enrollmentId: string; formTeacherComment?: string | null; principalComment?: string | null }[] }
+    >({
+      query: ({ items, ...a }) => ({ url: `${base(a)}/arms/${a.armId}/comments`, method: 'PUT', body: { items } }),
+      invalidatesTags: ['Results'],
+    }),
+    fillPrincipalComments: builder.mutation<R<{ saved: number }>, ArmArgs & { overwrite?: boolean }>({
+      query: ({ overwrite, ...a }) => ({ url: `${base(a)}/arms/${a.armId}/principal-comments/fill`, method: 'POST', body: { overwrite } }),
+      invalidatesTags: ['Results'],
+    }),
+    markClassChecked: builder.mutation<R<{ status: ClassStatus }>, ArmArgs>({
+      query: (a) => ({ url: `${base(a)}/arms/${a.armId}/check`, method: 'POST' }),
+      invalidatesTags: ['Results'],
+    }),
+    releaseClass: builder.mutation<R<{ status: ClassStatus; students: number }>, ArmArgs>({
+      query: (a) => ({ url: `${base(a)}/arms/${a.armId}/release`, method: 'POST' }),
+      invalidatesTags: ['Results'],
+    }),
+    releaseCheckedClasses: builder.mutation<R<{ released: number; failed: { armId: string; reason: string }[] }>, { schoolId: string; termId: string }>({
+      query: (a) => ({ url: `${base(a)}/release-checked`, method: 'POST' }),
+      invalidatesTags: ['Results'],
+    }),
+    reopenClass: builder.mutation<R<{ status: ClassStatus }>, ArmArgs & { reason: string }>({
+      query: ({ reason, ...a }) => ({ url: `${base(a)}/arms/${a.armId}/reopen`, method: 'POST', body: { reason } }),
+      invalidatesTags: ['Results'],
+    }),
+    // PDFs come back as a temporary object URL: the store only holds plain values
+    downloadClassCards: builder.query<string, ArmArgs>({
+      query: (a) => ({ url: `${base(a)}/arms/${a.armId}/cards.pdf`, responseHandler: toObjectUrl, cache: 'no-cache' }),
+      keepUnusedDataFor: 0,
+    }),
+    getMyReportCards: builder.query<R<ReleasedReport[]>, void>({
+      query: () => '/students/me/results',
+      providesTags: ['Results'],
+    }),
+    downloadMyReportCard: builder.query<string, { termId: string }>({
+      query: ({ termId }) => ({ url: `/students/me/results/${termId}/card.pdf`, responseHandler: toObjectUrl, cache: 'no-cache' }),
+      keepUnusedDataFor: 0,
+    }),
+  }),
+});
+
+export const {
+  useGetResultsOverviewQuery,
+  useGetMyResultClassesQuery,
+  useGetClassResultsQuery,
+  useGetScoreSheetQuery,
+  useSaveScoreCellMutation,
+  useSubmitScoreSheetMutation,
+  useReturnScoreSheetMutation,
+  usePlaceAssessmentMutation,
+  useSaveResultCommentsMutation,
+  useFillPrincipalCommentsMutation,
+  useMarkClassCheckedMutation,
+  useReleaseClassMutation,
+  useReleaseCheckedClassesMutation,
+  useReopenClassMutation,
+  useLazyDownloadClassCardsQuery,
+  useGetMyReportCardsQuery,
+  useLazyDownloadMyReportCardQuery,
+} = resultsApi;
+
+async function toObjectUrl(r: Response) {
+  if (!r.ok) return r.json().catch(() => ({ message: 'Download failed' }));
+  return URL.createObjectURL(await r.blob());
+}
+
+/** Save a downloaded file from its object URL, then free it. */
+export function saveFile(url: string, filename: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -47,6 +47,8 @@ export interface GradingPolicy {
   gradeLockDaysAfterTermEnd: number;
   reportCardReleaseMode: 'MANUAL' | 'AUTO_AFTER_LOCK' | 'AUTO_ON_TERM_END';
   gradeApprovalRequired: boolean;
+  showPositions?: boolean;
+  principalCommentBands?: { min: number; comment: string }[] | null;
   gradeApproverRoles: string[];
   minAttendancePercentForExam: number;
 }

@@ -1,16 +1,12 @@
-'use client';
-
-import { FadeInUp } from '@/components/ui/FadeInUp';
-import { LandingNavbar } from '@/components/layout/LandingNavbar';
 import Link from 'next/link';
-import { ArrowLeft, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { MarketingShell } from '@/components/marketing/MarketingShell';
 
 export type LegalTocItem = { id: string; label: string };
 
 export function LegalPageShell({
     title,
-    icon: Icon,
     lastUpdated,
     intro,
     toc,
@@ -19,7 +15,8 @@ export function LegalPageShell({
     children,
 }: {
     title: string;
-    icon: LucideIcon;
+    /** Kept for callers; the legal pages no longer show an icon. */
+    icon?: LucideIcon;
     lastUpdated: string;
     intro: string;
     toc: LegalTocItem[];
@@ -28,72 +25,40 @@ export function LegalPageShell({
     children: ReactNode;
 }) {
     return (
-        <div className="min-h-screen bg-[var(--light-bg)] dark:bg-[var(--dark-bg)] text-[var(--light-text-primary)] dark:text-[var(--dark-text-primary)] transition-colors duration-300">
-            <LandingNavbar />
-
-            <main className="max-w-6xl mx-auto px-6 pt-32 pb-24">
-                <FadeInUp duration={0.6}>
-                    <Link
-                        href="/"
-                        className="inline-flex items-center gap-2 text-[var(--light-text-secondary)] dark:text-[var(--dark-text-secondary)] hover:text-[var(--agora-blue)] transition-colors mb-8 group"
-                    >
-                        <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                        Back to Home
-                    </Link>
-
-                    <div className="flex items-center gap-4 mb-6">
-                        <div className="w-12 h-12 rounded-2xl bg-[var(--agora-blue)]/10 flex items-center justify-center">
-                            <Icon className="w-6 h-6 text-[var(--agora-blue)]" />
-                        </div>
-                        <h1 className="text-4xl md:text-5xl font-bold tracking-tight font-heading">
-                            {title}
-                        </h1>
-                    </div>
-
-                    <p className="text-[var(--light-text-secondary)] dark:text-[var(--dark-text-secondary)] text-lg mb-4 leading-relaxed max-w-3xl">
-                        {intro}
-                    </p>
-                    <p className="text-sm text-[var(--light-text-muted)] dark:text-[var(--dark-text-muted)] mb-10">
-                        Last updated: {lastUpdated}. Also see our{' '}
-                        <Link href={otherLegalHref} className="text-[var(--agora-blue)] hover:underline">
+        <MarketingShell>
+            <div className="mk-wrap pb-24 pt-16 md:pt-20">
+                <header className="max-w-3xl">
+                    <h1 className="text-[2.4rem] font-extrabold leading-[1.05] tracking-[-0.03em] text-mk-ink md:text-[3.2rem]">{title}</h1>
+                    <p className="mt-5 text-lg leading-relaxed text-mk-body">{intro}</p>
+                    <p className="mt-4 text-sm text-mk-muted">
+                        Last updated {lastUpdated}. See also our{' '}
+                        <Link href={otherLegalHref} className="text-mk-blue underline decoration-mk-blue/30 underline-offset-4 hover:decoration-mk-blue">
                             {otherLegalLabel}
                         </Link>
                         .
                     </p>
+                </header>
 
-                    <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-12">
-                        <nav
-                            aria-label="On this page"
-                            className="mb-10 lg:mb-0 lg:sticky lg:top-28 lg:self-start"
-                        >
-                            <p className="text-xs font-semibold uppercase tracking-widest text-[var(--light-text-muted)] dark:text-[var(--dark-text-muted)] mb-3">
-                                On this page
-                            </p>
-                            <ul className="flex flex-wrap gap-x-4 gap-y-2 lg:flex-col lg:gap-2 text-sm">
-                                {toc.map((item) => (
-                                    <li key={item.id}>
-                                        <a
-                                            href={`#${item.id}`}
-                                            className="text-[var(--light-text-secondary)] dark:text-[var(--dark-text-secondary)] hover:text-[var(--agora-blue)] transition-colors"
-                                        >
-                                            {item.label}
-                                        </a>
-                                    </li>
-                                ))}
-                            </ul>
-                        </nav>
+                <div className="mt-14 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-16">
+                    <nav aria-label="On this page" className="mb-12 lg:sticky lg:top-24 lg:mb-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto" data-lenis-prevent>
+                        <h2 className="text-sm font-semibold text-mk-ink">On this page</h2>
+                        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm lg:flex-col lg:gap-2">
+                            {toc.map((item) => (
+                                <li key={item.id}>
+                                    <a href={`#${item.id}`} className="text-mk-body hover:text-mk-blue">
+                                        {item.label}
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    </nav>
 
-                        <div className="space-y-12 text-[var(--light-text-secondary)] dark:text-[var(--dark-text-secondary)] leading-relaxed text-sm md:text-base">
-                            {children}
-                        </div>
+                    <div className="max-w-[44rem] space-y-12 text-[1rem] leading-[1.7] text-mk-body [&_a]:text-mk-blue [&_strong]:text-mk-ink">
+                        {children}
                     </div>
-                </FadeInUp>
-            </main>
-
-            <footer className="py-12 border-t border-[var(--light-border)] dark:border-[var(--dark-border)] text-center text-[var(--light-text-muted)] dark:text-[var(--dark-text-muted)] text-sm">
-                <p>&copy; 2026 Myschoolbud. All rights reserved.</p>
-            </footer>
-        </div>
+                </div>
+            </div>
+        </MarketingShell>
     );
 }
 
@@ -107,8 +72,8 @@ export function LegalSection({
     children: ReactNode;
 }) {
     return (
-        <section id={id} className="space-y-4 scroll-mt-28">
-            <h2 className="text-2xl font-bold text-[var(--light-text-primary)] dark:text-[var(--dark-text-primary)] font-heading">
+        <section id={id} className="space-y-4 scroll-mt-24">
+            <h2 className="text-[1.5rem] font-bold leading-tight text-mk-ink">
                 {title}
             </h2>
             {children}
@@ -118,7 +83,7 @@ export function LegalSection({
 
 export function LegalH3({ children }: { children: ReactNode }) {
     return (
-        <h3 className="text-lg font-semibold text-[var(--light-text-primary)] dark:text-[var(--dark-text-primary)] font-heading pt-2">
+        <h3 className="pt-2 text-[1.1rem] font-semibold text-mk-ink">
             {children}
         </h3>
     );
@@ -136,8 +101,8 @@ export function LegalContactCard({
     lines: ReactNode[];
 }) {
     return (
-        <div className="bg-[var(--light-surface)] dark:bg-[var(--dark-surface)] p-6 rounded-2xl border border-[var(--light-border)] dark:border-[var(--dark-border)] transition-colors duration-300">
-            <p className="font-semibold text-[var(--light-text-primary)] dark:text-[var(--dark-text-primary)] mb-2">
+        <div className="rounded-lg bg-mk-paper p-6">
+            <p className="mb-2 font-semibold text-mk-ink">
                 {title}
             </p>
             {lines.map((line, i) => (

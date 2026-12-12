@@ -173,7 +173,7 @@ function buildSteps(
     {
       id: 'curriculum',
       title: 'Set up curriculum',
-      description: 'Import Myschoolbud schemes or create your own for timetable subjects.',
+      description: 'Import Schoolbud schemes or create your own for timetable subjects.',
       href: classId
         ? `/dashboard/school/courses/${classId}?tab=curriculum`
         : '/dashboard/school/courses',

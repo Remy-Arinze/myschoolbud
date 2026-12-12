@@ -19,6 +19,8 @@ export interface InitializePaymentRequest {
   tier: SubscriptionTier;
   isYearly?: boolean;
   callbackUrl?: string;
+  /** Keep the card and charge it when the period ends */
+  autoRenew?: boolean;
 }
 
 export interface InitializePaymentResponse {
@@ -64,7 +66,26 @@ export const paymentsApi = apiSlice.injectEndpoints({
       }),
     }),
 
+    setAutoRenew: builder.mutation<ResponseDto<{ autoRenew: boolean }>, { enabled: boolean }>({
+      query: (body) => ({ url: '/payments/auto-renew', method: 'PATCH', body }),
+      invalidatesTags: ['Subscription'],
+    }),
+
+    removeSavedCard: builder.mutation<ResponseDto<{ removed: boolean }>, void>({
+      query: () => ({ url: '/payments/card', method: 'DELETE' }),
+      invalidatesTags: ['Subscription'],
+    }),
+
     // Verify payment
+    /** What paying for a plan costs now, and whether it starts, renews or upgrades a plan */
+    getCheckoutQuote: builder.query<
+      ResponseDto<{ amount: number; mode: 'NEW' | 'RENEW' | 'UPGRADE'; fullPrice: number }>,
+      { tier: string; yearly?: boolean }
+    >({
+      query: ({ tier, yearly }) => `/payments/quote?tier=${tier}&yearly=${yearly ? 'true' : 'false'}`,
+      providesTags: ['Subscription'],
+    }),
+
     verifyPayment: builder.query<VerifyPaymentResponse, string>({
       query: (reference) => `/payments/verify/${reference}`,
     }),
@@ -76,6 +97,9 @@ export const {
   useGetPricingQuery,
   useInitializePaymentMutation,
   useLazyVerifyPaymentQuery,
+  useGetCheckoutQuoteQuery,
+  useSetAutoRenewMutation,
+  useRemoveSavedCardMutation,
 } = paymentsApi;
 
 

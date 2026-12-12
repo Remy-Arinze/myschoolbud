@@ -70,7 +70,7 @@ function StopPayoutChange() {
       icon: ShieldX,
       ring: 'from-rose-400 to-rose-600',
       title: 'This change has already gone through',
-      body: `Fees now go to ${account}. If that's wrong, sign in to Myschoolbud, go to Bursary → Settings and pause online payments, then change the account back.`,
+      body: `Fees now go to ${account}. If that's wrong, sign in to Schoolbud, go to Bursary → Settings and pause online payments, then change the account back.`,
     },
     invalid: {
       icon: ShieldX,
@@ -114,7 +114,7 @@ function StopPayoutChange() {
           )}
         </div>
         <p className="border-t border-slate-100 px-6 py-4 text-center text-xs text-slate-400">
-          Protected by <span className="font-semibold text-slate-600">Myschoolbud</span>
+          Protected by <span className="font-semibold text-slate-600">Schoolbud</span>
         </p>
       </motion.div>
     </main>

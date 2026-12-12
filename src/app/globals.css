@@ -1819,3 +1819,125 @@ html body .mobile-sidebar-drawer a.sidebar-link-active.sidebar-link-item svg {
   .print-area { position: absolute; inset: 0; margin: 0; box-shadow: none !important; }
   .no-print { display: none !important; }
 }
+
+/* ===================================================
+   Marketing site (public pages). Scoped to .mk so the
+   dashboard theme never leaks in or out.
+   =================================================== */
+html:has(.mk) {
+  scroll-padding-top: 88px;
+  background: #ffffff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.mk):not(.lenis) { scroll-behavior: smooth; }
+}
+.mk {
+  font-family: var(--font-mk), system-ui, sans-serif;
+  color: #0B1B3A;
+  background: #ffffff;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.mk h1, .mk h2, .mk h3, .mk h4, .mk p, .mk li, .mk span, .mk a, .mk button, .mk input, .mk td, .mk th {
+  font-family: var(--font-mk), system-ui, sans-serif;
+}
+.mk h1, .mk h2, .mk h3 { letter-spacing: -0.025em; text-wrap: balance; }
+.mk p { text-wrap: pretty; }
+.mk-num { font-variant-numeric: tabular-nums; }
+
+.mk-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  height: 44px; padding: 0 18px; border-radius: 8px;
+  font-weight: 600; font-size: .95rem; line-height: 1; white-space: nowrap;
+  transition: background-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.mk-btn-lg { height: 52px; padding: 0 24px; font-size: 1rem; }
+.mk-btn-primary { background: #007FFF; color: #fff; box-shadow: inset 0 -2px 0 rgba(0,0,0,.14); }
+.mk-btn-primary:hover { background: #006BDB; }
+.mk-btn-primary:active { transform: translateY(1px); }
+.mk-btn-quiet { background: #fff; color: #0B1B3A; box-shadow: inset 0 0 0 1px #C9D4E3; }
+.mk-btn-quiet:hover { box-shadow: inset 0 0 0 1px #0B1B3A; }
+.mk-btn-onink { background: #fff; color: #0B1B3A; }
+.mk-btn-onink:hover { background: #E8F2FF; }
+.mk-btn-ghost-onink { color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
+.mk-btn-ghost-onink:hover { box-shadow: inset 0 0 0 1px #fff; }
+.mk a:focus-visible, .mk button:focus-visible, .mk summary:focus-visible, .mk input:focus-visible, .mk textarea:focus-visible, .mk select:focus-visible {
+  outline: 2px solid #007FFF; outline-offset: 3px; border-radius: 6px;
+}
+
+/* Paper documents (report card, receipt, forms) */
+.mk-paper {
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px rgba(11,27,58,.08), 0 1px 2px rgba(11,27,58,.06), 0 18px 40px -18px rgba(11,27,58,.28);
+}
+/* Receipt tear edge */
+.mk-tear {
+  --tooth: 10px;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+}
+
+/* Hero report card: scores write in once on load */
+@keyframes mk-ink-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes mk-stamp {
+  0% { opacity: 0; transform: rotate(-14deg) scale(1.6); }
+  60% { opacity: 1; transform: rotate(-9deg) scale(.96); }
+  100% { opacity: 1; transform: rotate(-9deg) scale(1); }
+}
+.mk-ink { opacity: 0; animation: mk-ink-in .32s ease-out forwards; animation-delay: var(--d, 0ms); }
+.mk-stamp { opacity: 0; animation: mk-stamp .5s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: var(--d, 0ms); }
+@media (prefers-reduced-motion: reduce) {
+  .mk-ink, .mk-stamp { opacity: 1; animation: none; }
+  .mk-stamp { transform: rotate(-9deg); }
+}
+
+/* Feature tour scene swap */
+.mk-scene { transition: opacity .45s ease, transform .45s ease, visibility 0s linear .45s; }
+.mk-scene[data-active="false"] { opacity: 0; transform: translateY(12px) scale(.985); visibility: hidden; pointer-events: none; }
+.mk-scene[data-active="true"] { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) { .mk-scene { transition: none; } }
+
+/* FAQ */
+.mk details > summary { list-style: none; cursor: pointer; }
+.mk details > summary::-webkit-details-marker { display: none; }
+.mk details[open] .mk-faq-icon { transform: rotate(45deg); }
+
+/* Marketing layout width: 90% of the viewport, capped for very large screens */
+.mk-wrap { width: min(90%, 1640px); margin-inline: auto; }
+
+/* Lifelong record timeline: the line draws as the section scrolls through view.
+   Browsers without scroll-driven animations get the finished line. */
+.mk-timeline-fill { transform-origin: left center; }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .mk-timeline-fill {
+      animation: mk-draw linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 55%;
+    }
+    .mk-timeline-node {
+      animation: mk-node linear both;
+      animation-timeline: view();
+      animation-range: entry 30% cover 50%;
+    }
+  }
+}
+@keyframes mk-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes mk-node { from { opacity: .25; } to { opacity: 1; } }
+@media (max-width: 1023px) {
+  .mk-timeline-fill { transform-origin: center top; }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .mk-timeline-fill { animation-name: mk-draw-y; }
+    }
+  }
+}
+@keyframes mk-draw-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+/* Bud flashcard flip, user-triggered */
+.mk-flip { perspective: 1200px; }
+.mk-flip-inner { transition: transform .6s cubic-bezier(.2,.8,.2,1); transform-style: preserve-3d; }
+.mk-flip[data-flipped="true"] .mk-flip-inner { transform: rotateY(180deg); }
+.mk-flip-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.mk-flip-back { transform: rotateY(180deg); }
+@media (prefers-reduced-motion: reduce) { .mk-flip-inner { transition: none; } }

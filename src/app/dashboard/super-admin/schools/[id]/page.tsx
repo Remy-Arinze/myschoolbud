@@ -52,16 +52,20 @@ import {
   Plus,
   Trash2,
   BrainCircuit,
+  Globe,
 } from 'lucide-react';
 import { LoisConfigPanel } from '@/components/ai/LoisConfigPanel';
+import { WebsiteShowcasePanel } from '@/components/schools/WebsiteShowcasePanel';
 
 export default function SchoolDetailPage() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
   const schoolId = params.id as string;
-  const defaultTab = searchParams.get('tab') === 'lois' ? 'lois' : 'people';
-  const [activeSchoolTab, setActiveSchoolTab] = useState<'people' | 'lois'>(defaultTab as 'people' | 'lois');
+  type SchoolTab = 'people' | 'lois' | 'website';
+  const tabParam = searchParams.get('tab');
+  const defaultTab: SchoolTab = tabParam === 'lois' || tabParam === 'website' ? tabParam : 'people';
+  const [activeSchoolTab, setActiveSchoolTab] = useState<SchoolTab>(defaultTab);
 
   // State for modals
   const [showAddPrincipalModal, setShowAddPrincipalModal] = useState(false);
@@ -534,6 +538,7 @@ export default function SchoolDetailPage() {
             {([
               { id: 'people', label: 'People', icon: <Users className="h-4 w-4" /> },
               { id: 'lois', label: 'Lois AI Config', icon: <BrainCircuit className="h-4 w-4" /> },
+              { id: 'website', label: 'Website', icon: <Globe className="h-4 w-4" /> },
             ] as { id: string; label: string; icon: JSX.Element }[]).map((tab) => (
               <button
                 key={tab.id}
@@ -541,7 +546,7 @@ export default function SchoolDetailPage() {
                   const url = new URL(window.location.href);
                   url.searchParams.set('tab', tab.id);
                   window.history.replaceState({}, '', url);
-                  setActiveSchoolTab(tab.id as 'people' | 'lois');
+                  setActiveSchoolTab(tab.id as SchoolTab);
                 }}
                 className={`flex items-center gap-2 px-5 py-3.5 font-bold transition-all whitespace-nowrap border-b-2 ${
                   activeSchoolTab === tab.id
@@ -718,6 +723,10 @@ export default function SchoolDetailPage() {
         )}
 
         {/* ── Lois AI Config tab ─────────────────────────────────────── */}
+        {activeSchoolTab === 'website' && (
+          <WebsiteShowcasePanel schoolId={schoolId} schoolName={school.name} />
+        )}
+
         {activeSchoolTab === 'lois' && (
           <LoisConfigPanel schoolId={schoolId} schoolName={school.name} />
         )}

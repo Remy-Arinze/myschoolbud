@@ -8,6 +8,7 @@ import { RootState } from '@/lib/store/store';
 import {
   useGetSubscriptionSummaryQuery,
   useGetBillingUiFlagsQuery,
+  useGetAdminBillingStateQuery,
 } from '@/lib/store/api/subscriptionsApi';
 import { X } from 'lucide-react';
 import { hasPrincipalAccess } from '@/lib/constants/roles';
@@ -19,7 +20,8 @@ const SUBSCRIPTION_ROUTES = [
   '/dashboard/school/subscription/callback',
 ];
 
-const graceDismissKey = (schoolId: string) => `agora_billing_grace_dismissed_${schoolId}`;
+// Dismissing hides this grace period only; a later one shows again
+const graceDismissKey = (schoolId: string, graceEndsAt: string) => `msb_billing_grace_dismissed_${schoolId}_${graceEndsAt}`;
 
 export function SchoolBillingShell() {
   const user = useSelector((s: RootState) => s.auth.user);
@@ -50,11 +52,17 @@ export function SchoolBillingShell() {
   if (watchNow !== billingNeedsWatching) setBillingNeedsWatching(watchNow);
 
   const [graceDismissed, setGraceDismissed] = useState(false);
+  const graceEndsAt = summaryRes?.data?.billing?.graceEndsAt ?? '';
+  // The Free plan's real student cap, for the blocking screen
+  const { data: stateRes } = useGetAdminBillingStateQuery(undefined, {
+    skip: !isPrincipalAdmin || !schoolId || !flags?.blockAdminDashboard,
+  });
+  const billingState = stateRes?.data;
 
   const readGraceDismissed = useCallback(() => {
-    if (!schoolId || typeof window === 'undefined') return false;
-    return localStorage.getItem(graceDismissKey(schoolId)) === '1';
-  }, [schoolId]);
+    if (!schoolId || !graceEndsAt || typeof window === 'undefined') return false;
+    return localStorage.getItem(graceDismissKey(schoolId, graceEndsAt)) === '1';
+  }, [schoolId, graceEndsAt]);
 
   const showGrace =
     isPrincipalAdmin &&
@@ -65,46 +73,46 @@ export function SchoolBillingShell() {
   const blockAdmin = isPrincipalAdmin && (flags?.blockAdminDashboard ?? false) && !onSubscriptionPage;
 
   const dismissGrace = () => {
-    if (schoolId) localStorage.setItem(graceDismissKey(schoolId), '1');
+    if (schoolId && graceEndsAt) localStorage.setItem(graceDismissKey(schoolId, graceEndsAt), '1');
     setGraceDismissed(true);
   };
 
   const graceEndsLabel = useMemo(() => {
-    const raw = summaryRes?.data?.billing?.graceEndsAt;
-    if (!raw) return '';
-    try {
-      return new Date(raw).toLocaleDateString(undefined, { dateStyle: 'medium' });
-    } catch {
-      return '';
-    }
-  }, [summaryRes?.data?.billing?.graceEndsAt]);
+    if (!graceEndsAt) return '';
+    const d = new Date(graceEndsAt);
+    // Within a day the time matters more than the date
+    const soon = d.getTime() - Date.now() < 86_400_000;
+    return soon
+      ? d.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+      : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  }, [graceEndsAt]);
 
   if (!isPrincipalAdmin) return null;
 
   return (
     <>
       {showGrace && (
-        <div className="sticky top-0 z-[60] border-b border-amber-200/80 bg-amber-50/95 dark:bg-amber-950/90 dark:border-amber-800/50 px-4 py-3 text-amber-950 dark:text-amber-100 shadow-sm">
-          <div className="max-w-5xl mx-auto flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-medium pr-8">
-              Your subscription payment period has ended. You are in a grace window
-              {graceEndsLabel ? ` until ${graceEndsLabel}` : ''}. Renew now to avoid interruption — after grace,
-              administrators must renew or move to the Free plan (student caps will apply).
+        <div className="sticky top-0 z-[60] border-b border-amber-200 bg-amber-50 px-4 py-3 text-amber-950 dark:border-amber-800/50 dark:bg-amber-950 dark:text-amber-100">
+          <div className="mx-auto flex max-w-5xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="pr-8 text-sm">
+              <span className="font-semibold">Your paid plan has ended.</span> Everything keeps working
+              {graceEndsLabel ? ` until ${graceEndsLabel}` : ' for a short while'}. Renew before then, or the dashboard
+              pauses until you renew or move to the Free plan.
             </p>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex shrink-0 items-center gap-2">
               <Link
-                href="/dashboard/school/subscription"
-                className="inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-sm font-medium bg-amber-700 hover:bg-amber-800 text-white"
+                href="/dashboard/school/subscription#pricing-plans"
+                className="inline-flex items-center justify-center rounded-lg bg-amber-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800"
               >
                 Renew now
               </Link>
               <button
                 type="button"
-                aria-label="Dismiss"
+                aria-label="Hide until the next reminder"
                 onClick={dismissGrace}
                 className="rounded-lg p-1.5 hover:bg-amber-200/60 dark:hover:bg-amber-900/50"
               >
-                <X className="w-4 h-4" />
+                <X className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -112,31 +120,39 @@ export function SchoolBillingShell() {
       )}
 
       {blockAdmin && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
-          <div className="max-w-lg w-full rounded-2xl bg-white dark:bg-zinc-900 p-6 shadow-2xl border border-zinc-200 dark:border-zinc-700">
-            <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-              Your subscription has expired
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="billing-block-title" className="w-full max-w-lg rounded-2xl border border-light-border bg-light-card p-6 dark:border-dark-border dark:bg-dark-surface">
+            <h2 id="billing-block-title" className="text-lg font-semibold text-light-text-primary dark:text-dark-text-primary">
+              Your paid plan has ended
             </h2>
-            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
-              Renew to restore full access immediately, or move to the Free plan. If you choose Free and you are over
-              student limits, you will choose which enrollments stay active; others will be locked (not deleted) until
-              you upgrade again.
+            <p className="mt-2 text-sm text-light-text-secondary dark:text-dark-text-secondary">
+              The dashboard is paused until you choose. Nothing has been deleted.
             </p>
-            <ul className="mt-3 text-sm text-zinc-700 dark:text-zinc-300 list-disc pl-5 space-y-1">
-              <li>Free plan operational student cap: 100 (you will confirm which enrollments stay active if you are over cap).</li>
+            <ul className="mt-4 space-y-2 text-sm text-light-text-secondary dark:text-dark-text-secondary">
+              <li>
+                <span className="font-medium text-light-text-primary dark:text-dark-text-primary">Renew</span> and carry on exactly as before.
+              </li>
+              <li>
+                <span className="font-medium text-light-text-primary dark:text-dark-text-primary">Move to Free</span>
+                {billingState
+                  ? billingState.operationalStudentCount > billingState.freeTierStudentCap
+                    ? ` — Free allows ${billingState.freeTierStudentCap} students and you have ${billingState.operationalStudentCount}. You choose who stays active; the rest can't sign in until you upgrade again.`
+                    : ` — your ${billingState.operationalStudentCount} students all fit in Free (up to ${billingState.freeTierStudentCap}).`
+                  : ' — with smaller limits on students and staff.'}
+              </li>
             </ul>
             <div className="mt-6 flex flex-col gap-2 sm:flex-row">
               <Link
-                href="/dashboard/school/subscription"
-                className="flex-1 inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white text-center"
+                href="/dashboard/school/subscription#pricing-plans"
+                className="inline-flex flex-1 items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-700"
               >
-                Renew subscription
+                Renew
               </Link>
               <Link
                 href="/dashboard/school/subscription/downgrade"
-                className="flex-1 inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium border border-zinc-300 dark:border-zinc-600 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-center"
+                className="inline-flex flex-1 items-center justify-center rounded-lg border border-light-border px-4 py-2.5 text-center text-sm font-medium text-light-text-primary hover:bg-light-bg dark:border-dark-border dark:text-dark-text-primary dark:hover:bg-dark-bg"
               >
-                Downgrade to Free
+                Move to Free
               </Link>
             </div>
           </div>

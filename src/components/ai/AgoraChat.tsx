@@ -1167,7 +1167,7 @@ export const AgoraChat: React.FC<AgoraChatProps> = ({
         greetingDesc = "Working on assessments? I can build a new test or grade existing submissions.";
       }
 
-      const greetingContent = `Hello ${firstName}! I'm Lois, your dedicated Myschoolbud AI Assistant. ${greetingDesc}`;
+      const greetingContent = `Hello ${firstName}! I'm Lois, your dedicated Schoolbud AI Assistant. ${greetingDesc}`;
       setMessages((prev) => {
         // Screen focus / firstName can settle after the owner has already sent.
         // Replacing the array here wiped the live thread and left the empty greeting.

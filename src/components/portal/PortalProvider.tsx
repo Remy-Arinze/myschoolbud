@@ -136,7 +136,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             This portal address is not active yet. If you just registered, wait until your school is verified.
           </p>
           <a href={apexOrigin()} className="text-[#2490FD] hover:underline">
-            Go to Myschoolbud
+            Go to Schoolbud
           </a>
         </div>
       </div>

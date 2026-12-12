@@ -1,4 +1,4 @@
-/* Myschoolbud service worker — Web Push + light offline shell */
+/* Schoolbud service worker — Web Push + light offline shell */
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
@@ -8,7 +8,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let data = { title: 'Myschoolbud', body: 'You have a new notification', link: '/dashboard' };
+  let data = { title: 'Schoolbud', body: 'You have a new notification', link: '/dashboard' };
   try {
     if (event.data) {
       data = { ...data, ...event.data.json() };
@@ -21,7 +21,7 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(data.title || 'Myschoolbud', {
+      self.registration.showNotification(data.title || 'Schoolbud', {
         body: data.body || '',
         icon: '/assets/logos/agora_main.png',
         badge: '/assets/favicon-32x32.png',

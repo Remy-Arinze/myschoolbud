@@ -1,16 +1,32 @@
 import type { Metadata } from 'next';
-import { Suspense } from 'react';
 import HomeContent from './HomeContent';
+import { HOME_FAQ } from '@/components/marketing/faq-data';
+import { JsonLd } from '@/components/marketing/JsonLd';
+import { getShowcaseSchools } from '@/components/marketing/showcase';
 
 export const metadata: Metadata = {
-  title: 'Borderless Academic Identity | Myschoolbud',
-  description: 'Myschoolbud turns static paper trails into a living, portable digital profile. Every student achievement, certification, and growth secured on a global ledger.',
+  title: { absolute: 'Schoolbud | School Management Software for Nigerian Schools' },
+  description:
+    'Run your whole school from one place. Report cards and results, school fees and receipts, timetables, admissions and lesson planning for Nigerian primary and secondary schools.',
+  alternates: { canonical: '/' },
 };
 
-export default function Home() {
+export default async function Home() {
+  const schools = await getShowcaseSchools();
   return (
-    <Suspense fallback={null}>
-      <HomeContent />
-    </Suspense>
+    <>
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: HOME_FAQ.map((f) => ({
+            '@type': 'Question',
+            name: f.q,
+            acceptedAnswer: { '@type': 'Answer', text: f.a },
+          })),
+        }}
+      />
+      <HomeContent schools={schools} />
+    </>
   );
 }

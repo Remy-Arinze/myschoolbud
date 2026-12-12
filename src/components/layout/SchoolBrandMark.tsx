@@ -70,7 +70,7 @@ export function SchoolBrandMark({ size = 'md', iconOnly = false }: { size?: 'sm'
         </div>
         {!hideMark && (
           <div className="text-[10px] text-[var(--light-text-muted)] dark:text-[var(--dark-text-muted)] truncate">
-            Powered by Myschoolbud
+            Powered by Schoolbud
           </div>
         )}
       </div>

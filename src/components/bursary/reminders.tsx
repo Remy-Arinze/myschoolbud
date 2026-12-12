@@ -110,7 +110,7 @@ export function MessagePreview({ title, body, className }: { title: string; body
           <span className="grid h-5 w-5 place-items-center rounded-md bg-[var(--agora-blue)] text-white">
             <Bell className="h-3 w-3" />
           </span>
-          Myschoolbud · now
+          Schoolbud · now
         </div>
         <p className="mt-1.5 font-semibold" style={{ fontSize: 'var(--text-small)' }}>
           {title}

@@ -1,4 +1,3 @@
-'use client';
 
 import Link from 'next/link';
 import { Lock } from 'lucide-react';
@@ -40,14 +39,14 @@ export default function PrivacyPolicy() {
             title="Privacy Policy"
             icon={Lock}
             lastUpdated="5 September 2026"
-            intro="This Privacy Policy explains how Myschoolbud processes personal data for schools, staff, parents, and students — including children’s records, health notes, admissions, transfers, billing, and Lois. It should be read with our Terms of Service."
+            intro="This Privacy Policy explains how Schoolbud processes personal data for schools, staff, parents, and students — including children’s records, health notes, admissions, transfers, billing, and Lois. It should be read with our Terms of Service."
             toc={TOC}
             otherLegalHref="/terms"
             otherLegalLabel="Terms of Service"
         >
             <LegalSection id="who" title="1. Who we are">
                 <p>
-                    Myschoolbud (<strong>we</strong>, <strong>us</strong>, <strong>our</strong>) operates a school
+                    Schoolbud (<strong>we</strong>, <strong>us</strong>, <strong>our</strong>) operates a school
                     management and academic identity platform from Lagos, Nigeria, including myschoolbud.com, school
                     subdomains, and verified custom domains. We process personal data in line with the Nigeria Data
                     Protection Act 2023 (<strong>NDPA</strong>), the Nigeria Data Protection Commission (
@@ -67,11 +66,11 @@ export default function PrivacyPolicy() {
                 <p>
                     For day-to-day school records — enrolments, classes, attendance, assessments, fees the school
                     records, staff files, and most parent/student communications — the <strong>Institution is the
-                    data controller</strong>. It decides what to collect and why. Myschoolbud is the{' '}
+                    data controller</strong>. It decides what to collect and why. Schoolbud is the{' '}
                     <strong>processor</strong>: we host and process that data on the school&apos;s instructions and
                     through the product features it enables.
                 </p>
-                <LegalH3>2.2 Myschoolbud as controller</LegalH3>
+                <LegalH3>2.2 Schoolbud as controller</LegalH3>
                 <p>We are an independent controller for:</p>
                 <LegalList>
                     <li>Accounts, authentication, security logs, and abuse prevention.</li>
@@ -116,7 +115,7 @@ export default function PrivacyPolicy() {
                 <LegalList>
                     <li>Fee assignments and debt balances the school records against an enrolment.</li>
                     <li>Whether an enrolment is billing-locked after a plan downgrade or non-payment.</li>
-                    <li>Paystack customer, plan, and subscription references for the school&apos;s Myschoolbud plan.</li>
+                    <li>Paystack customer, plan, and subscription references for the school&apos;s Schoolbud plan.</li>
                 </LegalList>
                 <LegalH3>3.5 Account and technical data</LegalH3>
                 <LegalList>
@@ -180,7 +179,7 @@ export default function PrivacyPolicy() {
 
             <LegalSection id="children" title="6. Children&apos;s data">
                 <p>
-                    Most student records on Myschoolbud are children&apos;s data. We treat anyone under 18 as a child.
+                    Most student records on Schoolbud are children&apos;s data. We treat anyone under 18 as a child.
                     We do not offer the Platform as a social network for children to sign up on their own.
                 </p>
                 <LegalList>
@@ -269,7 +268,7 @@ export default function PrivacyPolicy() {
                 </p>
                 <p>
                     Bud is an optional student-paid study companion. A student (or a parent using a guardian email at
-                    checkout) can subscribe separately from the school&apos;s Myschoolbud plan. Bud stores a companion
+                    checkout) can subscribe separately from the school&apos;s Schoolbud plan. Bud stores a companion
                     name, review decks, card ratings, and short chat turns against that student&apos;s own scheme
                     topics. School billing lock or downgrade does not cancel Bud. Children&apos;s use is under the
                     school/parent relationship described in section 6; Bud does not write formal assessments.
@@ -326,7 +325,7 @@ export default function PrivacyPolicy() {
                     PAN or CVV.
                 </p>
                 <p>
-                    Parent tuition paid to a school is not processed by Myschoolbud unless we later launch a fees
+                    Parent tuition paid to a school is not processed by Schoolbud unless we later launch a fees
                     product and update this Policy.
                 </p>
             </LegalSection>
@@ -343,7 +342,7 @@ export default function PrivacyPolicy() {
                         student already has a live enrolment there.
                     </li>
                     <li>
-                        <strong>Paystack</strong> — billing for Myschoolbud plans.
+                        <strong>Paystack</strong> — billing for Schoolbud plans.
                     </li>
                     <li>
                         <strong>OpenAI / Azure OpenAI</strong> — Lois prompts and completions.

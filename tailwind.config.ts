@@ -29,6 +29,20 @@ const config: Config = {
         'agora-accent': '#FF532A',
         'agora-lois': 'var(--agora-blue)',
 
+        // Marketing site (public pages) — fixed light palette, not theme-switched
+        mk: {
+          ink: '#0B1B3A',
+          body: '#3A4A66',
+          muted: '#6B7A93',
+          paper: '#F6F8FB',
+          rule: '#DDE4EE',
+          blue: '#007FFF',
+          deep: '#0057B8',
+          wash: '#E8F2FF',
+          green: '#0F8A5F',
+          gold: '#C98A00',
+        },
+
         // Light Mode - using CSS variables from globals.css
         'light-bg': 'var(--light-bg)',
         'light-card': 'var(--light-card)',

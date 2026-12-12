@@ -64,6 +64,8 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // The old products page described tools that didn't match the product; the home page tour replaces it
+      { source: '/products', destination: '/#tour', permanent: true },
       { source: '/dashboard/school/teachers', destination: '/dashboard/school/staff', permanent: true },
       { source: '/dashboard/school/teachers/add', destination: '/dashboard/school/staff/add', permanent: true },
       { source: '/dashboard/school/teachers/:id', destination: '/dashboard/school/staff/:id', permanent: true },

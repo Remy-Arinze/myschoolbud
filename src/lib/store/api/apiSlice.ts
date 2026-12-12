@@ -41,7 +41,7 @@ const baseQueryWithReauth: BaseQueryFn<
   if (result.error) {
     if (result.error.status === 'FETCH_ERROR') {
       (result.error as any).data = {
-        message: "We're having trouble connecting to Myschoolbud services. Please check your internet connection or the server status."
+        message: "We're having trouble connecting to Schoolbud services. Please check your internet connection or the server status."
       };
     } else if (result.error.status === 429) {
       // Keep the server's own explanation when it sent one (e.g. "test mode allows 3 bank lookups a day").
@@ -148,7 +148,7 @@ const staggeredBaseQuery = retry(
 export const apiSlice = createApi({
   reducerPath: 'api',
   baseQuery: staggeredBaseQuery,
-  tagTypes: ['Student', 'School', 'User', 'Timetable', 'Event', 'Session', 'ClassLevel', 'ClassArm', 'Subject', 'Room', 'Class', 'ClassResource', 'StudentResource', 'Permission', 'RoleTemplate', 'Curriculum', 'Grade', 'Grades', 'Transfer', 'Subscription', 'SubscriptionPlan', 'TeacherSubject', 'Faculty', 'Department', 'SchoolErrors', 'Error', 'ErrorStats', 'TeacherWorkload', 'Assessments', 'Submissions', 'AiHistory', 'Attendance', 'SchemeOfWork', 'AgoraCurriculum', 'AgoraCurriculumSource', 'AgoraSubject', 'Campaigns', 'LoisSystemConfig', 'LoisSkills', 'LoisInsights', 'Notification', 'SchoolSettings', 'BackupStatus', 'SubjectPlan', 'TeachingBoard', 'SubjectTracks', 'SubjectChoices'],
+  tagTypes: ['Student', 'School', 'User', 'Timetable', 'Event', 'Session', 'ClassLevel', 'ClassArm', 'Subject', 'Room', 'Class', 'ClassResource', 'StudentResource', 'Permission', 'RoleTemplate', 'Curriculum', 'Grade', 'Grades', 'Transfer', 'Subscription', 'SubscriptionPlan', 'TeacherSubject', 'Faculty', 'Department', 'SchoolErrors', 'Error', 'ErrorStats', 'TeacherWorkload', 'Assessments', 'Submissions', 'AiHistory', 'Attendance', 'SchemeOfWork', 'AgoraCurriculum', 'AgoraCurriculumSource', 'AgoraSubject', 'Campaigns', 'LoisSystemConfig', 'LoisSkills', 'LoisInsights', 'Notification', 'SchoolSettings', 'BackupStatus', 'SubjectPlan', 'TeachingBoard', 'SubjectTracks', 'SubjectChoices', 'Results', 'SchoolShowcase'],
   endpoints: (builder) => ({
     changePassword: builder.mutation<
       { success: boolean; message: string },
