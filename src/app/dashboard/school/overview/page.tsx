@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { OverviewStatTile, Reveal, RevealStagger, SegmentedRing } from '@/components/dashboard/OverviewBlocks';
-import { AnalyticsChart } from '@/components/dashboard/AnalyticsChart';
+import { OverviewInsightsView } from '@/components/dashboard/OverviewInsights';
 import { LoisInboxCard } from '@/components/ai/LoisInboxCard';
 import { LoisFocus } from '@/components/ai/LoisFocus';
 import { TeachingLoadCard } from '@/components/subjects/TeachingLoadCard';
@@ -15,8 +15,10 @@ import { Alert } from '@/components/ui/Alert';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 import { GraduationCap, Users, BookOpen, UserPlus, Loader2, AlertCircle, Calendar, XCircle, Upload, Settings, ArrowRight } from 'lucide-react';
 import { ImageCropModal } from '@/components/ui/ImageCropModal';
-import { useRouter } from 'next/navigation';
-import { useGetSchoolAdminDashboardQuery, useGetSchoolAdminDashboardChartsQuery, useGetActiveSessionQuery, useGetMySchoolQuery, useGetYearOverviewQuery, useUploadSchoolLogoMutation } from '@/lib/store/api/schoolAdminApi';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Segmented } from '@/components/ui/Segmented';
+import { TodoCard, SectionsGlance } from '@/components/dashboard/OverviewTodo';
+import { useGetSchoolAdminDashboardQuery, useGetActiveSessionQuery, useGetMySchoolQuery, useGetYearOverviewQuery, useUploadSchoolLogoMutation } from '@/lib/store/api/schoolAdminApi';
 import type { SchoolAdmin } from '@/lib/store/api/schoolsApi';
 import { EditTermDatesModal } from '@/components/modals';
 import { EndTermSheet, StartTermSheet, UndoEnding } from '@/components/school-year/sheets';
@@ -130,20 +132,16 @@ export default function AdminOverviewPage() {
     // Fresh when the overview opens if older than 30s (e.g. after adding students elsewhere).
     { skip: !typeReady || skipSchoolDash, refetchOnMountOrArgChange: 30 }
   );
-  const {
-    data: chartsResponse,
-    isLoading: isLoadingCharts,
-    isFetching: isFetchingCharts,
-    isError: chartsError,
-    refetch: refetchCharts,
-  } = useGetSchoolAdminDashboardChartsQuery(
-    currentType || undefined,
-    // Fresh when the overview opens if older than 30s (e.g. after adding students elsewhere).
-    { skip: !typeReady || skipSchoolDash, refetchOnMountOrArgChange: 30 }
-  );
+  // At a glance = where things stand and what needs doing; Insights = how the section is doing
+  const searchParams = useSearchParams();
+  const [view, setView] = useState<'glance' | 'insights'>(searchParams.get('view') === 'insights' ? 'insights' : 'glance');
+  const changeView = (v: 'glance' | 'insights') => {
+    setView(v);
+    router.replace(v === 'insights' ? '/dashboard/school/overview?view=insights' : '/dashboard/school/overview', { scroll: false });
+  };
   const terminology = getTerminology(currentType);
   const isSummaryLoading = isLoadingSchool || !typeReady || (isLoading && !data);
-  const isTypeRefreshing = !isSummaryLoading && (isFetching || isFetchingCharts);
+  const isTypeRefreshing = !isSummaryLoading && isFetching;
 
   // Get user's name for welcome message
   // If school_owner, show school name; if other principal, use principal's name; otherwise user's first name
@@ -325,13 +323,8 @@ export default function AdminOverviewPage() {
 
   // Extract dashboard data
   const dashboard = data?.data;
-  const charts = chartsResponse?.data;
   const stats = dashboard?.stats;
-  const growthTrends = charts?.growthTrends || [];
-  const studentDistribution = charts?.studentDistribution || [];
-  const weeklyActivity = charts?.weeklyActivity || [];
   const recentStudents = dashboard?.recentStudents || [];
-  const chartsPending = typeReady && !chartsError && (isLoadingCharts || !charts);
 
   return (
     <ProtectedRoute roles={['SCHOOL_ADMIN']}>
@@ -673,7 +666,6 @@ export default function AdminOverviewPage() {
                     size="sm"
                     onClick={() => {
                       refetch();
-                      refetchCharts();
                     }}
                     className="mt-2"
                   >
@@ -714,6 +706,20 @@ export default function AdminOverviewPage() {
         {
           !isSummaryLoading && !error && stats && (
             <>
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <Segmented
+                  aria-label="Overview view"
+                  value={view}
+                  onChange={changeView}
+                  options={[
+                    { value: 'glance', label: 'At a glance' },
+                    { value: 'insights', label: 'Insights' },
+                  ]}
+                />
+              </div>
+
+              {view === 'glance' && (
+              <>
               {/* Hero row: stat tiles + readiness ring */}
               <div
                 className={cn(
@@ -804,6 +810,18 @@ export default function AdminOverviewPage() {
                 </Reveal>
               </div>
 
+              {yearSections.length > 1 && (
+                <div className="mb-6">
+                  <SectionsGlance sections={yearSections} />
+                </div>
+              )}
+
+              {schoolId && (
+                <Reveal className="mb-6" from="left">
+                  <TodoCard schoolId={schoolId} />
+                </Reveal>
+              )}
+
               {/* Lois insights + Getting ready */}
               {/* Setup progress and the next step live in the readiness card above;
                   the separate checklist card repeated them, so it is not shown here. */}
@@ -820,48 +838,6 @@ export default function AdminOverviewPage() {
                   </div>
                 </PermissionGate>
               )}
-
-              {/* Distribution + weekly activity */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 mb-6">
-                <Reveal className="lg:col-span-5" from="left">
-                  <AnalyticsChart
-                    className="!rounded-3xl"
-                    title="Student Distribution"
-                    description="Distribution of students across different categories or levels."
-                    data={studentDistribution}
-                    type="donut"
-                    dataKeys={['students']}
-                    colors={['#007FFF', '#3d9aff', '#80bdff', '#bfdeff']}
-                    isLoading={chartsPending}
-                  />
-                </Reveal>
-                <Reveal className="lg:col-span-7" delay={0.1} from="right">
-                  <AnalyticsChart
-                    className="!rounded-3xl"
-                    title="Weekly Activity Trends"
-                    description="Tracking admissions and transfers to monitor school engagement and activity patterns."
-                    data={weeklyActivity}
-                    type="area"
-                    dataKeys={['admissions', 'transfers']}
-                    colors={['#007FFF', '#80bdff']}
-                    isLoading={chartsPending}
-                  />
-                </Reveal>
-              </div>
-
-              {/* Growth trends — grouped bars, lower on the page */}
-              <Reveal className="mb-6">
-                <AnalyticsChart
-                  className="!rounded-3xl"
-                  title="Growth Trends"
-                  description="Students, teachers, and courses over time."
-                  data={growthTrends}
-                  type="bar"
-                  dataKeys={['students', 'teachers', 'courses']}
-                  colors={['#007FFF', '#4da3ff', '#99c9ff']}
-                  isLoading={chartsPending}
-                />
-              </Reveal>
 
               {/* Recent Students */}
               <Reveal>
@@ -894,6 +870,15 @@ export default function AdminOverviewPage() {
                 </CardContent>
               </Card>
               </Reveal>
+              </>
+              )}
+
+              {view === 'insights' && schoolId && (
+                <OverviewInsightsView
+                  schoolId={schoolId}
+                  section={currentType === 'PRIMARY' || currentType === 'SECONDARY' ? currentType : undefined}
+                />
+              )}
             </>
           )
         }
