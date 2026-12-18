@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonHover } from '@/components/people/PersonHover';
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CheckCircle2, Download, RotateCcw, Undo2 } from 'lucide-react';
@@ -19,7 +20,7 @@ import {
   useSaveResultCommentsMutation,
   type ClassView,
 } from '@/lib/store/api/resultsApi';
-import { ClassChip, SheetChip, Notice, errMsg, num, ordinal, card, muted } from './kit';
+import { ClassChip, SheetChip, Notice, errMsg, num, avg, stat, ordinal, card, muted, releaseDay } from './kit';
 
 type Args = { schoolId: string; termId: string; armId: string };
 type View = 'subjects' | 'broadsheet' | 'comments';
@@ -47,6 +48,11 @@ export function ClassResults({ onOpenSheet, ...args }: Args & { onOpenSheet: (su
   const commented = c.students.filter((s) => s.formTeacherComment?.trim()).length;
   const released = c.status === 'RELEASED';
   const ready = submitted === c.subjects.length && c.subjects.length > 0;
+  // The form teacher releases their own class when the school allows it
+  const formTeacherReleases = c.releaseBy === 'FORM_TEACHER';
+  const releasingAsFormTeacher = c.can.release && c.can.comment && !c.can.principalComment;
+  // A first release waits for the term's release date; a re-release after a reopen goes out at once
+  const holdUntil = c.releaseAt && new Date(c.releaseAt) > new Date() && (!c.releasedAt || c.scheduled) ? c.releaseAt : null;
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     try {
@@ -64,7 +70,7 @@ export function ClassResults({ onOpenSheet, ...args }: Args & { onOpenSheet: (su
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold">{c.arm.name}</h2>
-            <ClassChip status={c.status} />
+            <ClassChip status={c.status} scheduled={c.scheduled} />
           </div>
           <p className={cn('text-sm', muted)}>
             {c.term.name} · {c.term.session} · {c.classSize} student{c.classSize === 1 ? '' : 's'} · {submitted} of {c.subjects.length} subjects in ·{' '}
@@ -89,7 +95,7 @@ export function ClassResults({ onOpenSheet, ...args }: Args & { onOpenSheet: (su
               {downloading ? 'Preparing…' : 'Report cards'}
             </Button>
           )}
-          {released && c.can.release && (
+          {released && c.can.reopen && (
             <Button variant="outline" onClick={() => setReopening(true)}>
               <RotateCcw className="mr-1.5 h-4 w-4" />
               Reopen
@@ -102,17 +108,23 @@ export function ClassResults({ onOpenSheet, ...args }: Args & { onOpenSheet: (su
             </Button>
           )}
           {!released && c.can.release && (
-            <Button onClick={() => setConfirm('release')} disabled={!ready}>
-              Release results
+            <Button onClick={() => setConfirm('release')} disabled={!ready || (releasingAsFormTeacher && commented < c.students.length)}>
+              {holdUntil ? `Release for ${releaseDay(holdUntil)}` : 'Release results'}
             </Button>
           )}
         </div>
       </div>
 
+      {released && c.scheduled && c.releasedAt && (
+        <Notice>Released. Students see their report cards on {releaseDay(c.releasedAt, true)} at 8am, when the whole term&apos;s results go out.</Notice>
+      )}
       {c.reopenReason && !released && <Notice tone="warn">Reopened: {c.reopenReason}. Students still see the last released card until you release again.</Notice>}
       {c.lockedReason && !released && <Notice>{c.lockedReason}</Notice>}
       {!ready && !released && (
-        <Notice>Release opens once every subject is submitted{c.can.check ? ' and you have written a comment for each student' : ''}.</Notice>
+        <Notice>
+          Release opens once every subject is submitted{c.can.comment ? ' and you have written a comment for each student' : ''}.
+          {formTeacherReleases && !c.can.comment ? ' This class\'s form teacher releases it once it is complete; you can also release it yourself.' : ''}
+        </Notice>
       )}
 
       <Segmented<View>
@@ -138,7 +150,7 @@ export function ClassResults({ onOpenSheet, ...args }: Args & { onOpenSheet: (su
                 </div>
                 <p className={cn('text-xs', muted)}>
                   {s.teachers.length ? s.teachers.join(', ') : 'No teacher assigned'}
-                  {s.stats?.average != null && ` · average ${num(s.stats.average)}`}
+                  {s.stats?.average != null && ` · average ${stat(s.stats.average)}`}
                   {s.incomplete > 0 && ` · ${s.incomplete} missing`}
                 </p>
                 {s.status === 'RETURNED' && s.returnReason && <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">Returned: {s.returnReason}</p>}
@@ -254,9 +266,18 @@ export function ClassResults({ onOpenSheet, ...args }: Args & { onOpenSheet: (su
       <ConfirmModal
         isOpen={confirm === 'release'}
         onClose={() => setConfirm(null)}
-        onConfirm={() => run(() => release(args).unwrap(), 'Released. Students can now see their report cards.').then(() => setConfirm(null))}
+        onConfirm={() =>
+          run(
+            () => release(args).unwrap(),
+            holdUntil ? `Released. Students see it on ${releaseDay(holdUntil, true)}.` : 'Released. Students can now see their report cards.',
+          ).then(() => setConfirm(null))
+        }
         title={`Release ${c.arm.name}?`}
-        message={`Each of the ${c.classSize} students gets their ${c.term.name} report card, and it is frozen as it is now. You can reopen it later if something is wrong.`}
+        message={
+          `Each of the ${c.classSize} students gets their ${c.term.name} report card, frozen as it is now` +
+          (holdUntil ? `, on ${releaseDay(holdUntil, true)} at 8am when the school's results go out.` : '.') +
+          (releasingAsFormTeacher ? ' The principal is told, and can reopen it if something needs fixing.' : ' You can reopen it later if something is wrong.')
+        }
         confirmText="Release"
         variant="primary"
         isLoading={releasing}
@@ -292,7 +313,7 @@ function Broadsheet({ c }: { c: C }) {
           {rows.map((st) => (
             <tr key={st.enrollmentId}>
               {c.showPositions && <td className="px-3 py-1.5 tabular-nums">{ordinal(st.position)}</td>}
-              <td className="sticky left-0 whitespace-nowrap bg-light-card px-3 py-1.5 font-medium dark:bg-dark-card">{st.name}</td>
+              <td className="sticky left-0 whitespace-nowrap bg-light-card px-3 py-1.5 font-medium dark:bg-dark-card"><PersonHover kind="student" id={st.studentId}>{st.name}</PersonHover></td>
               {c.subjects.map((s) => {
                 const x = st.subjects.find((y) => y.subjectId === s.id);
                 return (
@@ -301,7 +322,7 @@ function Broadsheet({ c }: { c: C }) {
                   </td>
                 );
               })}
-              <td className="px-2 py-1.5 text-center font-semibold tabular-nums">{num(st.average, 2)}</td>
+              <td className="px-2 py-1.5 text-center font-semibold tabular-nums">{avg(st.average)}</td>
             </tr>
           ))}
         </tbody>
@@ -374,9 +395,9 @@ function Comments({ c, args, released }: { c: C; args: Args; released: boolean }
           return (
             <div key={st.enrollmentId} className="grid gap-3 px-4 py-3 md:grid-cols-[12rem_1fr_1fr]">
               <div>
-                <div className="font-medium">{st.name}</div>
+                <PersonHover kind="student" id={st.studentId}><div className="font-medium">{st.name}</div></PersonHover>
                 <div className={cn('text-xs', muted)}>
-                  Average {num(st.average, 2)}
+                  Average {avg(st.average)}
                   {c.showPositions && st.position ? ` · ${ordinal(st.position)}` : ''}
                 </div>
               </div>

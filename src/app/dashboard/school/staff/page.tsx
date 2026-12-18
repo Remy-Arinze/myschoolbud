@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonHover } from '@/components/people/PersonHover';
 import { Segmented } from '@/components/ui/Segmented';
 import { HelpVideoButton } from '@/components/ui/HelpVideoButton';
 import { useState, useEffect, useMemo } from 'react';
@@ -514,7 +515,9 @@ export default function StaffPage() {
                           {staffActions(m, name, 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                          <PersonHover kind={m.type === 'teacher' ? 'teacher' : 'admin'} id={m.id}>
+                            <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                          </PersonHover>
                           <p className="truncate text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>{m.email || 'No email'}</p>
                           <div className="mt-2 flex flex-wrap items-center gap-1.5">
                             <span
@@ -570,7 +573,9 @@ export default function StaffPage() {
                       >
                         <StaffAvatar profileImage={m.profileImage} firstName={m.firstName} lastName={m.lastName} />
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                          <PersonHover kind={m.type === 'teacher' ? 'teacher' : 'admin'} id={m.id}>
+                            <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                          </PersonHover>
                           <p className="truncate text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>{m.email || 'No email'}</p>
                         </div>
                         <div className="hidden min-w-0 md:block">

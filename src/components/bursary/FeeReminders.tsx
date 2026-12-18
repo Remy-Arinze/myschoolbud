@@ -35,6 +35,9 @@ export function FeeRemindersSection() {
   const canAdmin = hasPermission(PermissionResource.BURSARY, PermissionType.ADMIN);
   const [editing, setEditing] = useState<FeeReminderRule | 'new' | null>(null);
   const r = data?.data;
+  // Free: the standard reminders go out, but only Core and Pro can change them.
+  const standard = r?.editable === false;
+  const canEditRules = canAdmin && !standard;
 
   return (
     <section id="reminders" className="scroll-mt-24 space-y-4">
@@ -44,10 +47,12 @@ export function FeeRemindersSection() {
             Fee reminders
           </h2>
           <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
-            Automatic nudges, in your words, until fees are paid. Change when each one goes out, or add your own.
+            {standard
+              ? 'Automatic nudges before and after each due date, until fees are paid.'
+              : 'Automatic nudges, in your words, until fees are paid. Change when each one goes out, or add your own.'}
           </p>
         </div>
-        {canAdmin && (
+        {canEditRules && (
           <Button variant="ghost" size="sm" onClick={() => setEditing('new')}>
             <Plus className="mr-1 h-4 w-4" /> Add reminder
           </Button>
@@ -62,13 +67,18 @@ export function FeeRemindersSection() {
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="space-y-5">
             <Timeline rules={r.rules.filter((x) => x.isActive && r.enabled)} />
+            {standard && (
+              <p className="rounded-xl bg-[color-mix(in_srgb,var(--agora-blue)_7%,white)] px-4 py-3 text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-small)' }}>
+                These are our standard reminders, and they go out on every plan. <b>Your own timing and words</b> are part of Core and Pro.
+              </p>
+            )}
             <Panel title="Schedule" description="Each student gets at most one reminder a day, covering everything they owe." bodyClassName="p-0">
               <LayoutGroup>
                 <motion.ul variants={listVariants} initial="hidden" animate="show" className="divide-y divide-[var(--light-border)]">
                   <AnimatePresence initial={false}>
                     {r.rules.map((rule) => (
                       <motion.li key={rule.id} layout variants={rowVariants} exit={{ opacity: 0, height: 0 }}>
-                        <RuleRow rule={rule} canAdmin={canAdmin} dimmed={!r.enabled} onEdit={() => setEditing(rule)} lastOne={r.rules.length === 1} />
+                        <RuleRow rule={rule} canAdmin={canEditRules} dimmed={!r.enabled} onEdit={() => setEditing(rule)} lastOne={r.rules.length === 1} />
                       </motion.li>
                     ))}
                   </AnimatePresence>

@@ -1,400 +1,304 @@
 'use client';
 
 import { useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import { useGetPublicSchoolQuery, useGetAdmissionConfigQuery, useSubmitAdmissionApplicationMutation } from '@/lib/store/api/publicApi';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import { motion } from 'framer-motion';
+import { AlertCircle, CheckCircle2, Copy, GraduationCap, Loader2 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { useGetAdmissionConfigQuery, useGetPublicSchoolQuery, useSubmitAdmissionApplicationMutation } from '@/lib/store/api/publicApi';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Loader2, GraduationCap, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { PhoneInput } from '@/components/ui/PhoneInput';
-import toast from 'react-hot-toast';
-import Image from 'next/image';
-import Link from 'next/link';
 
+type FieldCfg = { key: string; label: string; required: boolean; visible: boolean };
+const EMPTY = {
+  firstName: '', lastName: '', middleName: '', email: '', phone: '', dateOfBirth: '', gender: '', address: '', nationality: '', state: '',
+  classLevel: '', parentName: '', parentPhone: '', parentEmail: '', parentRelationship: '',
+  bloodGroup: '', allergies: '', medications: '', emergencyContact: '', emergencyContactPhone: '', medicalNotes: '',
+};
+
+/** Public admission form. Families have no account: the success screen and emails give them a private status link. */
 export default function PublicAdmissionPage() {
-  const params = useParams();
-  const router = useRouter();
-  const schoolId = params.schoolId as string;
+  const schoolId = useParams().schoolId as string;
+  const { data: school, isLoading, isError } = useGetPublicSchoolQuery(schoolId);
+  const { data: config } = useGetAdmissionConfigQuery(schoolId);
+  const [submit, { isLoading: sending }] = useSubmitAdmissionApplicationMutation();
+  const [form, setForm] = useState(EMPTY);
+  const [statusToken, setStatusToken] = useState<string | null>(null);
+  const set = (k: keyof typeof EMPTY) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const { data: school, isLoading: isLoadingSchool, isError } = useGetPublicSchoolQuery(schoolId);
-  const { data: admissionConfig } = useGetAdmissionConfigQuery(schoolId);
-  const [submitApplication, { isLoading: isSubmitting }] = useSubmitAdmissionApplicationMutation();
+  const fields = (config?.formFields as FieldCfg[] | undefined) ?? [];
+  const byKey = Object.fromEntries(fields.map((f) => [f.key, f]));
+  const show = (k: string) => !byKey[k] || byKey[k].visible !== false;
+  const req = (k: string, fallback = false) => byKey[k]?.required ?? fallback;
+  // Inputs add their own red * when required; only the plain dropdowns below add one themselves
+  const label = (k: string, fallback: string) => {
+    const saved = byKey[k]?.label;
+    // The old default "Email" reads like the parent's next to it
+    if (k === 'email' && (!saved || saved === 'Email')) return "Child's email";
+    return saved ?? fallback;
+  };
+  const star = (k: string) => (required(k) ? <span className="ml-1 text-red-500">*</span> : null);
+  // A required child email is met by the parent's email (the server applies the same rule)
+  const required = (k: string) => (k === 'email' && !!form.parentEmail.trim() ? false : reqDefault(k));
+  const reqDefault = (k: string) => req(k, ['firstName', 'lastName', 'dateOfBirth', 'gender', 'parentName', 'parentPhone', 'parentRelationship'].includes(k));
+  const accent = school?.accentColor || '#2563eb';
+  const closed = config?.applicationsOpen === false || (!!config?.applicationDeadline && new Date() > new Date(config.applicationDeadline));
+  const classLevels = config?.classLevels ?? [];
+  const sections = [...new Set(classLevels.map((c) => c.type))];
 
-  const [formData, setFormData] = useState({
-    firstName: '',
-    lastName: '',
-    middleName: '',
-    email: '',
-    phone: '',
-    dateOfBirth: '',
-    gender: '',
-    address: '',
-    nationality: '',
-    state: '',
-    parentName: '',
-    parentPhone: '',
-    parentEmail: '',
-    parentRelationship: '',
-    bloodGroup: '',
-    allergies: '',
-    medications: '',
-    emergencyContact: '',
-    emergencyContactPhone: '',
-    medicalNotes: '',
-  });
-
-  const [submitted, setSubmitted] = useState(false);
-
-  type FieldCfg = { key: string; label: string; required: boolean; visible: boolean };
-  const fields = (admissionConfig?.formFields as FieldCfg[] | undefined) ?? [];
-  const fieldByKey = Object.fromEntries(fields.map((f) => [f.key, f]));
-  const show = (key: string) => !fieldByKey[key] || fieldByKey[key].visible !== false;
-  const req = (key: string, fallback = false) => fieldByKey[key]?.required ?? fallback;
-  const label = (key: string, fallback: string) => fieldByKey[key]?.label ?? fallback;
-
-  const applicationsOpen = admissionConfig?.applicationsOpen !== false;
-  const deadlinePassed =
-    !!admissionConfig?.applicationDeadline &&
-    new Date() > new Date(admissionConfig.applicationDeadline);
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (!form.email.trim() && !form.parentEmail.trim()) {
+      toast.error("Add the child's email or a parent's email, so the school can reply.");
+      return;
+    }
     try {
-      await submitApplication({
-        schoolId,
-        application: formData
-      }).unwrap();
-      
-      setSubmitted(true);
-      toast.success('Application submitted successfully!');
-    } catch (error: any) {
-      toast.error(error?.data?.message || 'Failed to submit application');
+      // Send only what was filled in
+      const application = Object.fromEntries(Object.entries(form).filter(([, v]) => v.trim() !== ''));
+      const res = await submit({ schoolId, application }).unwrap();
+      setStatusToken(res.data.statusToken);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err: any) {
+      toast.error(err?.data?.message || 'Could not send the application');
     }
   };
 
-  if (isLoadingSchool) {
+  if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
       </div>
     );
   }
-
   if (isError || !school) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-4 text-center">
-        <AlertCircle className="h-12 w-12 text-red-500 mb-4" />
-        <h1 className="text-xl font-bold mb-2">School Not Found</h1>
-        <p className="text-gray-600 mb-6">The admission link you followed is invalid or has expired.</p>
-        <Button onClick={() => router.push('/')}>Go to Homepage</Button>
-      </div>
+      <Centered icon={<AlertCircle className="h-12 w-12 text-rose-500" />} title="School not found" body="The admission link you followed is not valid. Ask the school for its current link." />
     );
   }
 
-  if (submitted) {
+  const Header = (
+    <div className="relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 70%, #0f172a))` }}>
+      <div className="mx-auto flex max-w-3xl items-center gap-4 px-4 py-8 text-white sm:px-6">
+        {school.logo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={school.logo} alt="" className="h-16 w-16 rounded-2xl bg-white object-cover p-1 shadow" />
+        ) : (
+          <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white/15">
+            <GraduationCap className="h-8 w-8" />
+          </span>
+        )}
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl font-semibold" style={{ fontFamily: 'var(--font-heading)' }}>
+            {school.name}
+          </h1>
+          <p className="text-white/80">{[school.city, school.state].filter(Boolean).join(', ') || 'Admission form'}</p>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (statusToken) {
+    const statusUrl = `${window.location.origin}/admission/status/${statusToken}`;
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <Card className="max-w-md w-full text-center p-8">
-          <div className="flex justify-center mb-6">
-            <div className="h-16 w-16 bg-green-100 rounded-full flex items-center justify-center">
-              <CheckCircle2 className="h-10 w-10 text-green-600" />
+      <div className="min-h-screen bg-slate-50">
+        {Header}
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="relative z-10 mx-auto -mt-6 max-w-xl px-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+            <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50">
+              <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+            </span>
+            <h2 className="text-xl font-semibold text-slate-900">Application sent</h2>
+            <p className="mt-2 text-slate-600">
+              {school.name} will review {form.firstName}&apos;s application. We&apos;ve emailed you a confirmation, and you&apos;ll get another email when they decide.
+            </p>
+            <div className="mt-6 rounded-xl bg-slate-50 p-4 text-left">
+              <p className="text-sm font-medium text-slate-700">Your private link to check on it</p>
+              <div className="mt-2 flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-lg bg-white px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">{statusUrl}</code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(statusUrl);
+                    toast.success('Link copied');
+                  }}
+                  className="rounded-lg p-2 text-slate-500 hover:bg-white"
+                  aria-label="Copy link"
+                >
+                  <Copy className="h-4 w-4" />
+                </button>
+              </div>
             </div>
+            <Link href={`/admission/status/${statusToken}`} className="mt-6 inline-block font-medium" style={{ color: accent }}>
+              See where it stands →
+            </Link>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Application Submitted!</h1>
-          <p className="text-gray-600 mb-8">
-            Thank you for applying to <strong>{school.name}</strong>. Your application is now being reviewed by the school administration.
-          </p>
-          <p className="text-sm text-gray-500 mb-8">
-            You will receive an email once your application has been processed.
-          </p>
-          <Button variant="primary" className="w-full" onClick={() => router.push('/')}>
-            Return to Homepage
-          </Button>
-        </Card>
+        </motion.div>
       </div>
     );
   }
 
-  if (!applicationsOpen || deadlinePassed) {
+  if (closed) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-4 text-center">
-        <AlertCircle className="h-12 w-12 text-amber-500 mb-4" />
-        <h1 className="text-xl font-bold mb-2">Applications closed</h1>
-        <p className="text-gray-600 mb-6">
-          {deadlinePassed
-            ? 'The application deadline for this school has passed.'
-            : 'This school is not currently accepting applications.'}
-        </p>
-        <Button onClick={() => router.push('/')}>Go to Homepage</Button>
+      <div className="min-h-screen bg-slate-50">
+        {Header}
+        <Centered
+          icon={<AlertCircle className="h-12 w-12 text-amber-500" />}
+          title="Applications are closed"
+          body={config?.applicationsOpen === false ? `${school.name} is not taking applications right now.` : `The deadline for ${school.name} has passed.`}
+        />
       </div>
     );
   }
+
+  const selectCls = 'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm';
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-3xl mx-auto">
-        {/* School Branding */}
-        <div className="flex flex-col items-center mb-8">
-          {school.logo ? (
-            <div className="relative h-20 w-20 mb-4 rounded-xl overflow-hidden shadow-sm">
-              <Image src={school.logo} alt={school.name} fill className="object-cover" />
-            </div>
-          ) : (
-            <div className="h-16 w-16 bg-blue-100 rounded-xl flex items-center justify-center mb-4">
-              <GraduationCap className="h-8 w-8 text-blue-600" />
+    <div className="min-h-screen bg-slate-50 pb-16">
+      {Header}
+      <form onSubmit={onSubmit} className="relative z-10 mx-auto -mt-6 max-w-3xl space-y-4 px-4 sm:px-6">
+        {config?.applicationDeadline && (
+          <p className="rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+            Applications close on {new Date(config.applicationDeadline).toLocaleDateString(undefined, { dateStyle: 'long' })}.
+          </p>
+        )}
+
+        <Card title="The child">
+          {show('firstName') && <Input label={label('firstName', 'First name')} required={required('firstName')} value={form.firstName} onChange={(e) => set('firstName')(e.target.value)} />}
+          {show('lastName') && <Input label={label('lastName', 'Last name')} required={required('lastName')} value={form.lastName} onChange={(e) => set('lastName')(e.target.value)} />}
+          {show('middleName') && <Input label={label('middleName', 'Middle name')} required={required('middleName')} value={form.middleName} onChange={(e) => set('middleName')(e.target.value)} />}
+          {show('gender') && (
+            <label className="space-y-1.5">
+              <span className="block text-sm font-medium">{label('gender', 'Gender')}{star('gender')}</span>
+              <select className={selectCls} required={required('gender')} value={form.gender} onChange={(e) => set('gender')(e.target.value)}>
+                <option value="">Choose</option>
+                <option value="MALE">Boy</option>
+                <option value="FEMALE">Girl</option>
+              </select>
+            </label>
+          )}
+          {show('dateOfBirth') && <DatePicker label={label('dateOfBirth', 'Date of birth')} required={required('dateOfBirth')} value={form.dateOfBirth} onChange={set('dateOfBirth')} />}
+          {classLevels.length > 0 && (
+            <label className="space-y-1.5">
+              <span className="block text-sm font-medium">Class applying for</span>
+              <select className={selectCls} value={form.classLevel} onChange={(e) => set('classLevel')(e.target.value)}>
+                <option value="">Not sure yet</option>
+                {sections.map((sec) => (
+                  <optgroup key={sec} label={sec.charAt(0) + sec.slice(1).toLowerCase()}>
+                    {classLevels
+                      .filter((c) => c.type === sec)
+                      .map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+          )}
+          {show('nationality') && <Input label={label('nationality', 'Nationality')} required={required('nationality')} placeholder="e.g. Nigerian" value={form.nationality} onChange={(e) => set('nationality')(e.target.value)} />}
+          {show('state') && <Input label={label('state', 'State of origin')} required={required('state')} placeholder="e.g. Lagos" value={form.state} onChange={(e) => set('state')(e.target.value)} />}
+          {show('email') && (
+            <Input
+              label={label('email', "Child's email")}
+              type="email"
+              required={required('email')}
+              value={form.email}
+              helperText="Leave empty if they don't have one: the parent's email below is enough."
+              onChange={(e) => set('email')(e.target.value)}
+            />
+          )}
+          {show('phone') && <PhoneInput label={label('phone', "Child's phone")} required={required('phone')} value={form.phone} onChange={set('phone')} />}
+          {show('address') && (
+            <div className="sm:col-span-2">
+              <Input label={label('address', 'Home address')} required={required('address')} value={form.address} onChange={(e) => set('address')(e.target.value)} />
             </div>
           )}
-          <h1 className="text-2xl font-bold text-gray-900">{school.name}</h1>
-          <p className="text-gray-600">Student Admission Form</p>
-        </div>
-
-        <Card>
-          <CardContent className="p-6 sm:p-8">
-            <form onSubmit={handleSubmit} className="space-y-8">
-              {/* Personal Information */}
-              <div className="space-y-4">
-                <h2 className="text-lg font-semibold border-b pb-2">Personal Information</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {show('firstName') && (
-                  <Input
-                    label={`${label('firstName', 'First Name')}${req('firstName', true) ? ' *' : ''}`}
-                    required={req('firstName', true)}
-                    value={formData.firstName}
-                    onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
-                  />
-                  )}
-                  {show('lastName') && (
-                  <Input
-                    label={`${label('lastName', 'Last Name')}${req('lastName', true) ? ' *' : ''}`}
-                    required={req('lastName', true)}
-                    value={formData.lastName}
-                    onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
-                  />
-                  )}
-                  {show('middleName') && (
-                  <Input
-                    label={`${label('middleName', 'Middle Name')}${req('middleName') ? ' *' : ''}`}
-                    required={req('middleName')}
-                    value={formData.middleName}
-                    onChange={(e) => setFormData({ ...formData, middleName: e.target.value })}
-                  />
-                  )}
-                  {show('gender') && (
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium">{label('gender', 'Gender')}{req('gender', true) ? ' *' : ''}</label>
-                    <select
-                      className="w-full h-10 px-3 rounded-lg border border-gray-300 bg-white text-sm"
-                      required={req('gender', true)}
-                      value={formData.gender}
-                      onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                    >
-                      <option value="">Select Gender</option>
-                      <option value="MALE">Male</option>
-                      <option value="FEMALE">Female</option>
-                    </select>
-                  </div>
-                  )}
-                  {show('dateOfBirth') && (
-                  <DatePicker
-                    label={`${label('dateOfBirth', 'Date of Birth')}${req('dateOfBirth', true) ? ' *' : ''}`}
-                    required={req('dateOfBirth', true)}
-                    value={formData.dateOfBirth}
-                    onChange={(val) => setFormData({ ...formData, dateOfBirth: val })}
-                  />
-                  )}
-                  {show('nationality') && (
-                  <Input
-                    label={`${label('nationality', 'Nationality')}${req('nationality', true) ? ' *' : ''}`}
-                    required={req('nationality', true)}
-                    placeholder="e.g. Nigerian"
-                    value={formData.nationality}
-                    onChange={(e) => setFormData({ ...formData, nationality: e.target.value })}
-                  />
-                  )}
-                  {show('state') && (
-                  <Input
-                    label={`${label('state', 'State of Origin')}${req('state', true) ? ' *' : ''}`}
-                    required={req('state', true)}
-                    placeholder="e.g. Lagos"
-                    value={formData.state}
-                    onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                  />
-                  )}
-                </div>
-              </div>
-
-              {/* Contact Information */}
-              <div className="space-y-4">
-                <h2 className="text-lg font-semibold border-b pb-2">Contact Information</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {show('email') && (
-                  <Input
-                    label={`${label('email', 'Email Address')}${req('email', true) ? ' *' : ''}`}
-                    type="email"
-                    required={req('email', true)}
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  />
-                  )}
-                  {show('phone') && (
-                  <PhoneInput
-                    label={`${label('phone', 'Phone Number')}${req('phone') ? ' *' : ''}`}
-                    required={req('phone')}
-                    value={formData.phone}
-                    onChange={(val) => setFormData({ ...formData, phone: val })}
-                  />
-                  )}
-                  {show('address') && (
-                  <div className="sm:col-span-2">
-                    <Input
-                      label={`${label('address', 'Home Address')}${req('address') ? ' *' : ''}`}
-                      required={req('address')}
-                      value={formData.address}
-                      onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    />
-                  </div>
-                  )}
-                </div>
-              </div>
-
-              {(show('parentName') || show('parentPhone') || show('parentEmail') || show('parentRelationship')) && (
-              <div className="space-y-4">
-                <h2 className="text-lg font-semibold border-b pb-2">Parent/Guardian Information</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {show('parentName') && (
-                  <Input
-                    label={`${label('parentName', 'Parent Full Name')}${req('parentName', true) ? ' *' : ''}`}
-                    required={req('parentName', true)}
-                    value={formData.parentName}
-                    onChange={(e) => setFormData({ ...formData, parentName: e.target.value })}
-                  />
-                  )}
-                  {show('parentRelationship') && (
-                  <Input
-                    label={`${label('parentRelationship', 'Relationship')}${req('parentRelationship', true) ? ' *' : ''}`}
-                    required={req('parentRelationship', true)}
-                    placeholder="e.g. Father, Mother"
-                    value={formData.parentRelationship}
-                    onChange={(e) => setFormData({ ...formData, parentRelationship: e.target.value })}
-                  />
-                  )}
-                  {show('parentPhone') && (
-                  <PhoneInput
-                    label={`${label('parentPhone', 'Parent Phone Number')}${req('parentPhone', true) ? ' *' : ''}`}
-                    required={req('parentPhone', true)}
-                    value={formData.parentPhone}
-                    onChange={(val) => setFormData({ ...formData, parentPhone: val })}
-                  />
-                  )}
-                  {show('parentEmail') && (
-                  <Input
-                    label={`${label('parentEmail', 'Parent Email Address')}${req('parentEmail') ? ' *' : ''}`}
-                    type="email"
-                    required={req('parentEmail')}
-                    value={formData.parentEmail}
-                    onChange={(e) => setFormData({ ...formData, parentEmail: e.target.value })}
-                  />
-                  )}
-                </div>
-              </div>
-              )}
-
-              {(show('bloodGroup') ||
-                show('allergies') ||
-                show('medications') ||
-                show('emergencyContact') ||
-                show('emergencyContactPhone') ||
-                show('medicalNotes')) && (
-              <div className="space-y-4">
-                <h2 className="text-lg font-semibold border-b pb-2">Health Information</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {show('bloodGroup') && (
-                  <Input
-                    label={`${label('bloodGroup', 'Blood Group')}${req('bloodGroup') ? ' *' : ''}`}
-                    required={req('bloodGroup')}
-                    value={formData.bloodGroup}
-                    onChange={(e) => setFormData({ ...formData, bloodGroup: e.target.value })}
-                  />
-                  )}
-                  {show('allergies') && (
-                  <Input
-                    label={`${label('allergies', 'Allergies')}${req('allergies') ? ' *' : ''}`}
-                    required={req('allergies')}
-                    value={formData.allergies}
-                    onChange={(e) => setFormData({ ...formData, allergies: e.target.value })}
-                  />
-                  )}
-                  {show('medications') && (
-                  <Input
-                    label={`${label('medications', 'Medications')}${req('medications') ? ' *' : ''}`}
-                    required={req('medications')}
-                    value={formData.medications}
-                    onChange={(e) => setFormData({ ...formData, medications: e.target.value })}
-                  />
-                  )}
-                  {show('emergencyContact') && (
-                  <Input
-                    label={`${label('emergencyContact', 'Emergency Contact')}${req('emergencyContact') ? ' *' : ''}`}
-                    required={req('emergencyContact')}
-                    value={formData.emergencyContact}
-                    onChange={(e) => setFormData({ ...formData, emergencyContact: e.target.value })}
-                  />
-                  )}
-                  {show('emergencyContactPhone') && (
-                  <PhoneInput
-                    label={`${label('emergencyContactPhone', 'Emergency Contact Phone')}${req('emergencyContactPhone') ? ' *' : ''}`}
-                    required={req('emergencyContactPhone')}
-                    value={formData.emergencyContactPhone}
-                    onChange={(val) => setFormData({ ...formData, emergencyContactPhone: val })}
-                  />
-                  )}
-                  {show('medicalNotes') && (
-                  <div className="sm:col-span-2">
-                    <Input
-                      label={`${label('medicalNotes', 'Medical Notes')}${req('medicalNotes') ? ' *' : ''}`}
-                      required={req('medicalNotes')}
-                      value={formData.medicalNotes}
-                      onChange={(e) => setFormData({ ...formData, medicalNotes: e.target.value })}
-                    />
-                  </div>
-                  )}
-                </div>
-              </div>
-              )}
-
-              <div className="pt-6">
-                <Button 
-                  type="submit" 
-                  variant="primary" 
-                  className="w-full h-12 text-lg"
-                  isLoading={isSubmitting}
-                >
-                  Submit Application
-                </Button>
-                <p className="text-center text-xs text-gray-500 mt-4">
-                  By submitting this form, you agree to the school&apos;s admission terms and to Schoolbud&apos;s{' '}
-                  <Link href="/terms" className="text-blue-600 hover:underline">Terms of Service</Link>
-                  {' '}and{' '}
-                  <Link href="/privacy" className="text-blue-600 hover:underline">Privacy Policy</Link>.
-                </p>
-              </div>
-            </form>
-          </CardContent>
         </Card>
 
-        <div className="mt-8 text-center">
-          <button 
-            onClick={() => router.push('/')}
-            className="inline-flex items-center text-sm text-gray-600 hover:text-blue-600 transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Schoolbud
-          </button>
+        {(show('parentName') || show('parentPhone') || show('parentEmail') || show('parentRelationship')) && (
+          <Card title="Parent or guardian" hint="The school contacts you here, and we email you about the application.">
+            {show('parentName') && <Input label={label('parentName', 'Full name')} required={required('parentName')} value={form.parentName} onChange={(e) => set('parentName')(e.target.value)} />}
+            {show('parentRelationship') && (
+              <label className="space-y-1.5">
+                <span className="block text-sm font-medium">{label('parentRelationship', 'Relationship')}{star('parentRelationship')}</span>
+                <select className={selectCls} required={required('parentRelationship')} value={form.parentRelationship} onChange={(e) => set('parentRelationship')(e.target.value)}>
+                  <option value="">Choose</option>
+                  {['Mother', 'Father', 'Guardian', 'Grandparent', 'Sibling', 'Other'].map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {show('parentPhone') && <PhoneInput label={label('parentPhone', 'Phone (WhatsApp if possible)')} required={required('parentPhone')} value={form.parentPhone} onChange={set('parentPhone')} />}
+            {show('parentEmail') && (
+              <Input
+                label={label('parentEmail', 'Email')}
+                type="email"
+                required={required('parentEmail') || !form.email.trim()}
+                value={form.parentEmail}
+                onChange={(e) => set('parentEmail')(e.target.value)}
+              />
+            )}
+          </Card>
+        )}
+
+        {(['bloodGroup', 'allergies', 'medications', 'emergencyContact', 'emergencyContactPhone', 'medicalNotes'] as const).some(show) && (
+          <Card title="Health" hint="Optional, but helps the school look after your child.">
+            {show('bloodGroup') && <Input label={label('bloodGroup', 'Blood group')} required={required('bloodGroup')} value={form.bloodGroup} onChange={(e) => set('bloodGroup')(e.target.value)} />}
+            {show('allergies') && <Input label={label('allergies', 'Allergies')} required={required('allergies')} value={form.allergies} onChange={(e) => set('allergies')(e.target.value)} />}
+            {show('medications') && <Input label={label('medications', 'Regular medication')} required={required('medications')} value={form.medications} onChange={(e) => set('medications')(e.target.value)} />}
+            {show('emergencyContact') && <Input label={label('emergencyContact', 'Emergency contact')} required={required('emergencyContact')} value={form.emergencyContact} onChange={(e) => set('emergencyContact')(e.target.value)} />}
+            {show('emergencyContactPhone') && <PhoneInput label={label('emergencyContactPhone', 'Emergency phone')} required={required('emergencyContactPhone')} value={form.emergencyContactPhone} onChange={set('emergencyContactPhone')} />}
+            {show('medicalNotes') && (
+              <div className="sm:col-span-2">
+                <Input label={label('medicalNotes', 'Anything else')} required={required('medicalNotes')} value={form.medicalNotes} onChange={(e) => set('medicalNotes')(e.target.value)} />
+              </div>
+            )}
+          </Card>
+        )}
+
+        <div className="space-y-3 pt-2">
+          <Button type="submit" variant="primary" className="h-12 w-full text-base" isLoading={sending} style={{ background: accent, borderColor: accent }}>
+            Send application
+          </Button>
+          <p className="text-center text-xs text-slate-500">
+            By sending this you agree to the school&apos;s admission terms and Schoolbud&apos;s{' '}
+            <Link href="/terms" className="underline">
+              Terms
+            </Link>{' '}
+            and{' '}
+            <Link href="/privacy" className="underline">
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </div>
-      </div>
+      </form>
+    </div>
+  );
+}
+
+/** Outside the page component: defined inside, it would remount every keystroke and drop input focus. */
+function Card({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <h2 className="font-semibold text-slate-900">{title}</h2>
+      {hint && <p className="mt-0.5 text-sm text-slate-500">{hint}</p>}
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
+function Centered({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
+  return (
+    <div className="mx-auto flex max-w-md flex-col items-center px-4 py-16 text-center">
+      {icon}
+      <h1 className="mt-4 text-xl font-semibold">{title}</h1>
+      <p className="mt-2 text-slate-600">{body}</p>
     </div>
   );
 }

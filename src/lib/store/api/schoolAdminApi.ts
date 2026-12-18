@@ -1,4 +1,5 @@
 import { apiSlice } from './apiSlice';
+import { toObjectUrl } from '@/lib/download';
 import type { School } from './schoolsApi';
 import type { AdminAccessTier } from '@/lib/constants/roles';
 
@@ -3580,6 +3581,18 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       query: ({ schoolId, status }) => `/schools/${schoolId}/students/admissions/applications${status ? `?status=${status}` : ''}`,
       providesTags: (result, error, { schoolId }) => [{ type: 'School', id: schoolId }, 'Student'],
     }),
+    /** What a new student in this arm would be billed this term (published fee plans) */
+    getAdmissionFeePreview: builder.query<
+      ResponseDto<{
+        term: string | null;
+        required: number;
+        optional: number;
+        plans: Array<{ id: string; name: string; required: number; optional: number; dueDate: string | null; items: Array<{ name: string; amount: number; optional: boolean }> }>;
+      }>,
+      { schoolId: string; classArmId: string }
+    >({
+      query: ({ schoolId, classArmId }) => `/schools/${schoolId}/students/admissions/fee-preview?classArmId=${encodeURIComponent(classArmId)}`,
+    }),
     // Approve admission application
     approveAdmissionApplication: builder.mutation<ResponseDto<any>, { schoolId: string; applicationId: string; classLevel?: string; classArmId?: string; academicYear?: string }>({
       query: ({ schoolId, applicationId, ...body }) => ({
@@ -3596,7 +3609,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         method: 'POST',
         body: { reason },
       }),
-      invalidatesTags: (result, error, { schoolId }) => [{ type: 'School', id: schoolId }],
+      invalidatesTags: (result, error, { schoolId }) => [{ type: 'School', id: schoolId }, 'Student'],
     }),
     // Get students list
     getStudents: builder.query<ResponseDto<PaginatedResponse<StudentWithEnrollment>>, { schoolId: string; page?: number; limit?: number; schoolType?: string; search?: string; status?: 'active' | 'pending' | 'suspended' }>({
@@ -4189,8 +4202,10 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         tac: string;
         studentId: string;
         studentName: string;
-        expiresAt: string;
+        expiresAt: string | null;
         message: string;
+        /** Parents on file: the code was emailed to them; phones feed the WhatsApp button */
+        guardians?: Array<{ name: string; relationship: string | null; phone: string | null; email: string | null }>;
       }>,
       { schoolId: string; studentId: string; reason?: string; financeOverrideReason?: string }
     >({
@@ -4199,7 +4214,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         method: 'POST',
         body: { studentId, reason, financeOverrideReason },
       }),
-      invalidatesTags: ['School'],
+      invalidatesTags: ['Transfer'],
     }),
 
     getOutgoingTransfers: builder.query<
@@ -4228,7 +4243,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
           method: 'GET',
         };
       },
-      providesTags: ['School'],
+      providesTags: ['Transfer'],
     }),
 
     revokeTac: builder.mutation<
@@ -4239,7 +4254,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         url: `/schools/${schoolId}/transfers/outgoing/${transferId}/revoke`,
         method: 'DELETE',
       }),
-      invalidatesTags: ['School'],
+      invalidatesTags: ['Transfer'],
     }),
 
     getTransferHistoricalGrades: builder.query<
@@ -4279,7 +4294,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         method: 'POST',
         body: { tac, studentId },
       }),
-      invalidatesTags: ['School', 'Student'],
+      invalidatesTags: ['Transfer', 'Student'],
     }),
 
     getIncomingTransfers: builder.query<
@@ -4308,7 +4323,13 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
           method: 'GET',
         };
       },
-      providesTags: ['School'],
+      providesTags: ['Transfer'],
+    }),
+
+    /** A transfer this school started but hasn't finished: the same preview as when the code was entered */
+    getIncomingTransfer: builder.query<ResponseDto<{ transferId: string; studentData: any; message: string }>, { schoolId: string; transferId: string }>({
+      query: ({ schoolId, transferId }) => `/schools/${schoolId}/transfers/incoming/${transferId}`,
+      providesTags: ['Transfer'],
     }),
 
     getRecentlyAcceptedTransfers: builder.query<
@@ -4360,7 +4381,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
           method: 'GET',
         };
       },
-      providesTags: ['School'],
+      providesTags: ['Transfer'],
     }),
 
     completeTransfer: builder.mutation<
@@ -4373,7 +4394,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         schoolId: string;
         transferId: string;
         targetClassLevel: string;
-        academicYear: string;
+        academicYear?: string;
         classId?: string;
         classArmId?: string;
       }
@@ -4381,9 +4402,9 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       query: ({ schoolId, transferId, targetClassLevel, academicYear, classId, classArmId }) => ({
         url: `/schools/${schoolId}/transfers/incoming/${transferId}/complete`,
         method: 'POST',
-        body: { targetClassLevel, academicYear, classId, classArmId },
+        body: { targetClassLevel, academicYear: academicYear || undefined, classId: classId || undefined, classArmId: classArmId || undefined },
       }),
-      invalidatesTags: ['School', 'Student'],
+      invalidatesTags: ['Transfer', 'Student'],
     }),
 
     rejectTransfer: builder.mutation<
@@ -4395,7 +4416,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
         method: 'POST',
         body: { reason },
       }),
-      invalidatesTags: ['School'],
+      invalidatesTags: ['Transfer'],
     }),
 
     // Assessment Endpoints
@@ -4733,61 +4754,68 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
     }),
 
     // ── School CSV Export ─────────────────────────────────────────────────────
-    exportRoster: builder.query<Blob, { schoolId: string; academicYear: string }>({
+    exportRoster: builder.query<string, { schoolId: string; academicYear: string }>({
       query: ({ schoolId, academicYear }) => ({
         url: `/schools/${schoolId}/export/roster?academicYear=${encodeURIComponent(academicYear)}`,
-        responseHandler: (response) => response.blob(),
+        responseHandler: toObjectUrl,
         cache: 'no-cache',
       }),
+      keepUnusedDataFor: 0,
     }),
 
-    exportAttendanceCsv: builder.query<Blob, { schoolId: string; classId: string; classType?: string; termId: string }>({
+    exportAttendanceCsv: builder.query<string, { schoolId: string; classId: string; classType?: string; termId: string }>({
       query: ({ schoolId, classId, classType = 'CLASS_ARM', termId }) => ({
         url: `/schools/${schoolId}/export/attendance?classId=${classId}&classType=${classType}&termId=${termId}`,
-        responseHandler: (response) => response.blob(),
+        responseHandler: toObjectUrl,
         cache: 'no-cache',
       }),
+      keepUnusedDataFor: 0,
     }),
 
-    exportGradesCsv: builder.query<Blob, { schoolId: string; classId: string; termId: string }>({
+    exportGradesCsv: builder.query<string, { schoolId: string; classId: string; termId: string }>({
       query: ({ schoolId, classId, termId }) => ({
         url: `/schools/${schoolId}/export/grades?classId=${classId}&termId=${termId}`,
-        responseHandler: (response) => response.blob(),
+        responseHandler: toObjectUrl,
         cache: 'no-cache',
       }),
+      keepUnusedDataFor: 0,
     }),
 
-    exportFeesCsv: builder.query<Blob, { schoolId: string; termId: string }>({
+    exportFeesCsv: builder.query<string, { schoolId: string; termId: string }>({
       query: ({ schoolId, termId }) => ({
         url: `/schools/${schoolId}/export/fees?termId=${termId}`,
-        responseHandler: (response) => response.blob(),
+        responseHandler: toObjectUrl,
         cache: 'no-cache',
       }),
+      keepUnusedDataFor: 0,
     }),
 
     // ── Student PDF Export ────────────────────────────────────────────────────
-    exportReportCard: builder.query<Blob, { termId: string }>({
+    exportReportCard: builder.query<string, { termId: string }>({
       query: ({ termId }) => ({
         url: `/students/me/export/report-card?termId=${termId}`,
-        responseHandler: (response) => response.blob(),
+        responseHandler: toObjectUrl,
         cache: 'no-cache',
       }),
+      keepUnusedDataFor: 0,
     }),
 
-    exportAttendancePdf: builder.query<Blob, { termId: string }>({
+    exportAttendancePdf: builder.query<string, { termId: string }>({
       query: ({ termId }) => ({
         url: `/students/me/export/attendance?termId=${termId}`,
-        responseHandler: (response) => response.blob(),
+        responseHandler: toObjectUrl,
         cache: 'no-cache',
       }),
+      keepUnusedDataFor: 0,
     }),
 
-    exportTranscriptPdf: builder.query<Blob, void>({
+    exportTranscriptPdf: builder.query<string, void>({
       query: () => ({
         url: '/students/me/export/transcript',
-        responseHandler: (response) => response.blob(),
+        responseHandler: toObjectUrl,
         cache: 'no-cache',
       }),
+      keepUnusedDataFor: 0,
     }),
 
     // ── Cloud Backup ──────────────────────────────────────────────────────────
@@ -5057,6 +5085,9 @@ export const {
   useInitiateTransferMutation,
   useGetIncomingTransfersQuery,
   useGetRecentlyAcceptedTransfersQuery,
+  useGetIncomingTransferQuery,
+  useGetAdmissionFeePreviewQuery,
+  useLazyGetIncomingTransferQuery,
   useCompleteTransferMutation,
   useRejectTransferMutation,
   // Assessment hooks

@@ -11,7 +11,7 @@ function errorText(e: unknown, fallback: string) {
 }
 
 /** The saved card and the auto-renew switch, inside the current-plan card. */
-export function AutoRenewPanel({ billing }: { billing?: SubscriptionBillingSummaryDto }) {
+export function AutoRenewPanel({ billing, perTerm, compact }: { billing?: SubscriptionBillingSummaryDto; perTerm?: boolean; compact?: boolean }) {
   const [setAutoRenew, { isLoading: switching }] = useSetAutoRenewMutation();
   const [removeCard, { isLoading: removing }] = useRemoveSavedCardMutation();
   const card = billing?.card;
@@ -35,6 +35,14 @@ export function AutoRenewPanel({ billing }: { billing?: SubscriptionBillingSumma
     }
   };
 
+  if (!card && compact) {
+    return (
+      <p className="text-light-text-muted dark:text-dark-text-muted" style={{ fontSize: 'var(--text-small)' }}>
+        Auto-pay is off. {perTerm ? 'Tick “Save my card” when you pay a term bill to turn it on.' : 'Tick “Renew automatically” when you pay by card to turn it on.'}
+      </p>
+    );
+  }
+
   if (!card) {
     return (
       <div className="mb-6 rounded-xl border border-light-border p-3 dark:border-dark-border">
@@ -42,7 +50,9 @@ export function AutoRenewPanel({ billing }: { billing?: SubscriptionBillingSumma
           Auto-renew is off
         </p>
         <p className="mt-0.5 text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-small)' }}>
-          Pay by card with &ldquo;Renew automatically&rdquo; ticked and we&apos;ll renew your plan for you.
+          {perTerm
+            ? <>Pay a term bill by card with &ldquo;Save my card&rdquo; ticked and we&apos;ll pay later bills on their due date.</>
+            : <>Pay by card with &ldquo;Renew automatically&rdquo; ticked and we&apos;ll renew your plan for you.</>}
         </p>
       </div>
     );

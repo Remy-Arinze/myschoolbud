@@ -9,7 +9,6 @@ import { cn } from '@/lib/utils';
 import { StaticElement, TransitionLink } from '@/components/ui/PageTransition';
 import type { InvoiceStatus, PaymentStatus, StructureStatus } from '@/lib/store/api/bursaryApi';
 import { useGetBursaryPaymentsQuery, useGetInsightsAccessQuery } from '@/lib/store/api/bursaryApi';
-import { CollectingBanner } from './access';
 
 // ------------------------------------------------------------------ money
 
@@ -209,7 +208,6 @@ export function BursaryShell({
           </StaticElement>
         )}
       </div>
-      <CollectingBanner />
       {children}
     </div>
   );

@@ -8,6 +8,7 @@ import { useBulkImportStaffMutation } from '@/lib/store/api/schoolAdminApi';
 import toast from 'react-hot-toast';
 import { useSchoolType } from '@/hooks/useSchoolType';
 import { getTerminology } from '@/lib/utils/terminology';
+import { ReviewLockPanel, useSchoolUnderReview } from '@/components/review/UnderReview';
 
 interface StaffImportModalProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ interface ImportResult {
 }
 
 export function StaffImportModal({ isOpen, onClose, schoolId }: StaffImportModalProps) {
+  const underReview = useSchoolUnderReview();
   const [file, setFile] = useState<File | null>(null);
   const [showGuidance, setShowGuidance] = useState(true);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
@@ -106,6 +108,13 @@ admin,Peter,Williams,peter.w@school.com,+2348012345681,Administrator,,,`;
       size="xl"
     >
       <div className="space-y-4">
+        {underReview ? (
+          <ReviewLockPanel
+            title="Bulk import opens once your school is verified"
+            message="While our team reviews your school you can add up to 10 staff one at a time from the Staff page. Import the rest once you're verified."
+          />
+        ) : (
+        <>
         <p className="text-sm text-light-text-secondary dark:text-dark-text-secondary mb-4">
           Upload a CSV or Excel file to import multiple staff members (teachers and admins) at once.
         </p>
@@ -277,6 +286,8 @@ admin,Peter,Williams,peter.w@school.com,+2348012345681,Administrator,,,`;
               <Button onClick={handleClose}>Close</Button>
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
     </Modal>

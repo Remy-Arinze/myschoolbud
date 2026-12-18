@@ -1,4 +1,7 @@
 import { apiSlice } from './apiSlice';
+import { toObjectUrl } from '@/lib/download';
+
+export { saveFile } from '@/lib/download';
 
 interface R<T> {
   success: boolean;
@@ -8,6 +11,8 @@ interface R<T> {
 
 export type SheetStatus = 'OPEN' | 'SUBMITTED' | 'RETURNED';
 export type ClassStatus = 'OPEN' | 'CHECKED' | 'RELEASED';
+/** ADMIN: an admin signs off. FORM_TEACHER: the form teacher releases their own class. */
+export type ResultsReleaser = 'ADMIN' | 'FORM_TEACHER';
 
 export interface ResultColumn {
   key: string;
@@ -27,6 +32,7 @@ export interface SheetCell {
 
 export interface SheetRow {
   enrollmentId: string;
+  studentId: string;
   name: string;
   publicId: string | null;
   cells: Record<string, SheetCell>;
@@ -67,10 +73,15 @@ export interface ClassView {
   arm: { id: string; name: string };
   status: ClassStatus;
   releasedAt: string | null;
+  /** Released, but held for the term's release date */
+  scheduled: boolean;
+  /** The term's release date, if one is set */
+  releaseAt: string | null;
+  releaseBy: ResultsReleaser;
   reopenReason: string | null;
   showPositions: boolean;
   lockedReason: string | null;
-  can: { comment: boolean; principalComment: boolean; check: boolean; release: boolean; returnSheet: boolean };
+  can: { comment: boolean; principalComment: boolean; check: boolean; release: boolean; reopen: boolean; returnSheet: boolean };
   subjects: {
     id: string;
     name: string;
@@ -82,6 +93,7 @@ export interface ClassView {
   }[];
   students: {
     enrollmentId: string;
+    studentId: string;
     name: string;
     publicId: string | null;
     average: number | null;
@@ -106,13 +118,37 @@ export interface ResultsOverviewArm {
   comments: number;
   status: ClassStatus;
   releasedAt: string | null;
+  scheduled: boolean;
 }
 
 export interface MyResultClass {
   armId: string;
   name: string;
   isFormClass: boolean;
-  subjects: { id: string; name: string }[];
+  released: boolean;
+  students: number;
+  subjects: { id: string; name: string; status: SheetStatus | 'RELEASED'; returnReason: string | null; students: number; entered: number }[];
+}
+
+export type CellItem = { enrollmentId: string; columnKey: string; score: number | null; absent?: boolean };
+
+/** One change a paste or an uploaded file would make, shown to the teacher before saving. */
+export interface ImportChange {
+  enrollmentId: string;
+  name: string;
+  columnKey: string;
+  column: string;
+  before: string;
+  after: string;
+  score: number | null;
+  absent: boolean;
+}
+
+export interface ImportPreview {
+  changes: ImportChange[];
+  problems: { line: number; message: string }[];
+  studentsInFile: number;
+  studentsNotInFile: number;
 }
 
 export interface ReleasedReport {
@@ -127,7 +163,7 @@ const base = ({ schoolId, termId }: { schoolId: string; termId: string }) => `/s
 
 export const resultsApi = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
-    getResultsOverview: builder.query<R<{ arms: ResultsOverviewArm[] }>, { schoolId: string; termId: string }>({
+    getResultsOverview: builder.query<R<{ arms: ResultsOverviewArm[]; releaseAt: string | null; releaseBy: ResultsReleaser | 'MIXED' }>, { schoolId: string; termId: string }>({
       query: (a) => base(a),
       providesTags: ['Results'],
     }),
@@ -153,6 +189,28 @@ export const resultsApi = apiSlice.injectEndpoints({
         body,
       }),
       // The grid patches itself from the reply; other views refetch when opened
+    }),
+    saveScoreCells: builder.mutation<
+      R<{ sheet: ScoreSheet; saved: number; errors: { enrollmentId: string; columnKey: string; name: string; message: string }[] }>,
+      SheetArgs & { items: CellItem[] }
+    >({
+      query: ({ schoolId, termId, armId, subjectId, items }) => ({
+        url: `${base({ schoolId, termId })}/arms/${armId}/sheets/${subjectId}/cells/bulk`,
+        method: 'PUT',
+        body: { items },
+      }),
+      // The grid replaces itself from the reply; the results list refetches when it's opened again
+    }),
+    downloadSheetTemplate: builder.query<string, SheetArgs>({
+      query: (a) => ({ url: `${base(a)}/arms/${a.armId}/sheets/${a.subjectId}/template.xlsx`, responseHandler: toObjectUrl, cache: 'no-cache' }),
+      keepUnusedDataFor: 0,
+    }),
+    readSheetTemplate: builder.mutation<R<ImportPreview>, SheetArgs & { file: File }>({
+      query: ({ file, ...a }) => {
+        const body = new FormData();
+        body.append('file', file);
+        return { url: `${base(a)}/arms/${a.armId}/sheets/${a.subjectId}/template`, method: 'POST', body };
+      },
     }),
     submitScoreSheet: builder.mutation<R<{ status: SheetStatus; allSubjectsIn: boolean }>, SheetArgs>({
       query: (a) => ({ url: `${base(a)}/arms/${a.armId}/sheets/${a.subjectId}/submit`, method: 'POST' }),
@@ -185,12 +243,16 @@ export const resultsApi = apiSlice.injectEndpoints({
       query: (a) => ({ url: `${base(a)}/arms/${a.armId}/check`, method: 'POST' }),
       invalidatesTags: ['Results'],
     }),
-    releaseClass: builder.mutation<R<{ status: ClassStatus; students: number }>, ArmArgs>({
+    releaseClass: builder.mutation<R<{ status: ClassStatus; students: number; visibleAt: string; scheduled: boolean }>, ArmArgs>({
       query: (a) => ({ url: `${base(a)}/arms/${a.armId}/release`, method: 'POST' }),
       invalidatesTags: ['Results'],
     }),
     releaseCheckedClasses: builder.mutation<R<{ released: number; failed: { armId: string; reason: string }[] }>, { schoolId: string; termId: string }>({
       query: (a) => ({ url: `${base(a)}/release-checked`, method: 'POST' }),
+      invalidatesTags: ['Results'],
+    }),
+    setResultsReleaseDate: builder.mutation<R<{ releaseAt: string | null; moved: number }>, { schoolId: string; termId: string; date: string | null }>({
+      query: ({ date, ...a }) => ({ url: `${base(a)}/release-date`, method: 'PUT', body: { date } }),
       invalidatesTags: ['Results'],
     }),
     reopenClass: builder.mutation<R<{ status: ClassStatus }>, ArmArgs & { reason: string }>({
@@ -219,6 +281,9 @@ export const {
   useGetClassResultsQuery,
   useGetScoreSheetQuery,
   useSaveScoreCellMutation,
+  useSaveScoreCellsMutation,
+  useLazyDownloadSheetTemplateQuery,
+  useReadSheetTemplateMutation,
   useSubmitScoreSheetMutation,
   useReturnScoreSheetMutation,
   usePlaceAssessmentMutation,
@@ -227,22 +292,9 @@ export const {
   useMarkClassCheckedMutation,
   useReleaseClassMutation,
   useReleaseCheckedClassesMutation,
+  useSetResultsReleaseDateMutation,
   useReopenClassMutation,
   useLazyDownloadClassCardsQuery,
   useGetMyReportCardsQuery,
   useLazyDownloadMyReportCardQuery,
 } = resultsApi;
-
-async function toObjectUrl(r: Response) {
-  if (!r.ok) return r.json().catch(() => ({ message: 'Download failed' }));
-  return URL.createObjectURL(await r.blob());
-}
-
-/** Save a downloaded file from its object URL, then free it. */
-export function saveFile(url: string, filename: string) {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}

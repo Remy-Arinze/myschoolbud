@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonHover } from '@/components/people/PersonHover';
 import { TimetableWeekView } from '@/components/timetable/TimetableBuilder';
 import { HelpVideoButton } from '@/components/ui/HelpVideoButton';
 import { useState, useMemo, useEffect, useCallback } from 'react';
@@ -18,7 +19,6 @@ import {
   GraduationCap,
   Loader2,
   AlertCircle,
-  Crown,
   FileText,
   Clock,
   Upload,
@@ -27,9 +27,6 @@ import {
   ListOrdered,
   ArrowLeft,
   Edit,
-  UserX,
-  User,
-  RefreshCw,
 } from 'lucide-react';
 import { 
   StudentReassignModal, 
@@ -48,6 +45,8 @@ import {
   useGetActiveSessionQuery,
   useGetTimetableForClassQuery,
   useGetClassStudentsQuery,
+  useSaveTeachingChangesMutation,
+  useUpdateClassMutation,
   ClassTeacher,
   ClassResource,
   TimetablePeriod,
@@ -56,6 +55,9 @@ import {
 import { useSchoolType } from '@/hooks/useSchoolType';
 import { getTerminology } from '@/lib/utils/terminology';
 import { AssignTeacherToClassModal } from '@/components/modals/AssignTeacherToClassModal';
+import { EditClassModal } from '@/components/modals/EditClassModal';
+import { ClassTeachingPanel } from '@/components/classes/ClassTeachingPanel';
+import { useGetClassTeachingQuery } from '@/lib/store/api/classesApi';
 import { FileUploadModal } from '@/components/modals/FileUploadModal';
 import { ShareRegistrationLinkModal } from '@/components/modals/ShareRegistrationLinkModal';
 import { ConfirmModal } from '@/components/ui/Modal';
@@ -118,7 +120,6 @@ export default function ClassDetailPage() {
   } | null>(null);
   const [studentsView, setStudentsView] = useState<'list' | 'grid'>('grid');
   const [studentsPage, setStudentsPage] = useState(1);
-  const [teachersPage, setTeachersPage] = useState(1);
 
   // Get school ID and type
   const { data: schoolResponse, isLoading: isLoadingSchool } = useGetMySchoolQuery();
@@ -214,7 +215,7 @@ export default function ClassDetailPage() {
       if (tab === 'students') {
         prefetchStudents({ schoolId, classId });
       }
-      if ((tab === 'timetable' || tab === 'teachers') && activeTerm?.id) {
+      if (tab === 'timetable' && activeTerm?.id) {
         prefetchTimetable({ schoolId, classId, termId: activeTerm.id });
       }
       if (tab === 'resources') {
@@ -269,118 +270,24 @@ export default function ClassDetailPage() {
   const resources = resourcesResponse?.data || [];
 
   // Get timetable (also needed for SECONDARY Teachers tab)
-  const shouldFetchTimetable = activeTab === 'timetable' || (activeTab === 'teachers' && classData?.type === 'SECONDARY');
+  const shouldFetchTimetable = activeTab === 'timetable';
   const { data: timetableResponse, isLoading: isLoadingTimetable } = useGetTimetableForClassQuery(
     { schoolId: schoolId!, classId, termId: activeTerm?.id || '' },
     { skip: !schoolId || !classId || !activeTerm?.id || !shouldFetchTimetable }
   );
   const timetable = timetableResponse?.data || [];
 
-  // Extract unique teacher-subject pairs from timetable (for SECONDARY)
-  const timetableTeachers = useMemo(() => {
-    if (!timetable || timetable.length === 0) return [];
-
-    const teacherSubjectMap = new Map<string, {
-      teacherId: string;
-      teacherName: string;
-      subjects: Map<string, { subjectId: string; subjectName: string; periodCount: number }>;
-    }>();
-
-    timetable.forEach((period) => {
-      if (!period.teacherId || !period.teacherName) return;
-      if (!period.subjectId || !period.subjectName) return;
-
-      if (!teacherSubjectMap.has(period.teacherId)) {
-        teacherSubjectMap.set(period.teacherId, {
-          teacherId: period.teacherId,
-          teacherName: period.teacherName,
-          subjects: new Map(),
-        });
-      }
-
-      const teacherData = teacherSubjectMap.get(period.teacherId)!;
-      if (!teacherData.subjects.has(period.subjectId)) {
-        teacherData.subjects.set(period.subjectId, {
-          subjectId: period.subjectId,
-          subjectName: period.subjectName,
-          periodCount: 0,
-        });
-      }
-      teacherData.subjects.get(period.subjectId)!.periodCount++;
-    });
-
-    // Convert to array
-    return Array.from(teacherSubjectMap.values()).map((teacher) => ({
-      teacherId: teacher.teacherId,
-      firstName: teacher.teacherName.split(' ')[0],
-      lastName: teacher.teacherName.split(' ').slice(1).join(' ') || 'Teacher',
-      subjects: Array.from(teacher.subjects.values()),
-      totalPeriods: Array.from(teacher.subjects.values()).reduce((sum, s) => sum + s.periodCount, 0),
-    })).sort((a, b) => b.totalPeriods - a.totalPeriods);
-  }, [timetable]);
-
-  // Group teachers by role
-  const teachersByRole = {
-    formTeachers: classData?.teachers.filter((t) => t.isPrimary) || [],
-    subjectTeachers: classData?.teachers.filter((t) => !t.isPrimary && t.subject) || [],
-    otherTeachers: classData?.teachers.filter((t) => !t.isPrimary && !t.subject) || [],
-  };
-
-  // For PRIMARY schools, only allow one form teacher
-  const hasFormTeacher = teachersByRole.formTeachers.length > 0;
-  const canAssignTeacher = classData?.type !== 'PRIMARY' || !hasFormTeacher;
-
-  // Unified list of all unique teachers for the Teachers tab
-  const unifiedTeachers = useMemo(() => {
-    const teacherMap = new Map<string, any>();
-    
-    // 1. Add form teachers
-    teachersByRole.formTeachers.forEach(t => {
-      teacherMap.set(t.teacherId, { ...t, roleLabel: 'Form' });
-    });
-    
-    // 2. Add timetable teachers
-    timetableTeachers.forEach(t => {
-      if (!teacherMap.has(t.teacherId)) {
-        teacherMap.set(t.teacherId, {
-          teacherId: t.teacherId,
-          firstName: t.firstName,
-          lastName: t.lastName,
-          subjects: t.subjects.map(s => s.subjectName).join(', '),
-          roleLabel: 'Subject'
-        });
-      } else {
-        // Merge subjects if already exists (as form teacher)
-        const existing = teacherMap.get(t.teacherId);
-        if (!existing.subject) {
-          existing.subject = t.subjects.map(s => s.subjectName).join(', ');
-        }
-      }
-    });
-
-    // 3. Add other subject teachers (legacy/manual)
-    teachersByRole.subjectTeachers.forEach(t => {
-      if (!teacherMap.has(t.teacherId)) {
-        teacherMap.set(t.teacherId, { ...t, roleLabel: 'Subject' });
-      }
-    });
-
-    // 4. Add other teachers
-    teachersByRole.otherTeachers.forEach(t => {
-      if (!teacherMap.has(t.teacherId)) {
-        teacherMap.set(t.teacherId, { ...t, roleLabel: 'Staff' });
-      }
-    });
-
-    return Array.from(teacherMap.values());
-  }, [teachersByRole, timetableTeachers]);
-
-  const paginatedTeachers = useMemo(() => {
-    const start = (teachersPage - 1) * 9;
-    return unifiedTeachers.slice(start, start + 9);
-  }, [unifiedTeachers, teachersPage]);
-
-  const teacherTotalPages = Math.ceil(unifiedTeachers.length / 9) || 1;
+  // Who teaches the class: the same record as the who-teaches board (Primary/Secondary arms)
+  const isArm = classData?.type === 'PRIMARY' || classData?.type === 'SECONDARY';
+  const { data: teachingResponse } = useGetClassTeachingQuery(
+    { schoolId: schoolId!, classId },
+    { skip: !schoolId || !classId || !isArm }
+  );
+  const formTeacher = teachingResponse?.data?.formTeacher ?? null;
+  const [saveTeaching, { isLoading: isSavingTeaching }] = useSaveTeachingChangesMutation();
+  const [confirmRemoveForm, setConfirmRemoveForm] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [updateClass, { isLoading: isRenaming }] = useUpdateClassMutation();
 
   // Get students in class
   const { data: studentsResponse, isLoading: isLoadingStudents } = useGetClassStudentsQuery(
@@ -422,6 +329,30 @@ export default function ClassDetailPage() {
     } catch (error: any) {
       toast.error(error?.data?.message || 'Failed to remove teacher');
     }
+  };
+
+  const handleRemoveFormTeacher = async () => {
+    if (!schoolId || !classData || !isArm) return;
+    try {
+      await saveTeaching({
+        schoolId,
+        schoolType: classData.type as 'PRIMARY' | 'SECONDARY',
+        changes: [],
+        classTeachers: [{ classArmId: classId, teacherId: null }],
+      }).unwrap();
+      toast.success(`${formTeacher?.name ?? 'Teacher'} is no longer ${classData.type === 'PRIMARY' ? 'class' : 'form'} teacher of ${classData.name}`);
+      setConfirmRemoveForm(false);
+    } catch (error: any) {
+      toast.error(error?.data?.message || 'Couldn’t remove the teacher');
+    }
+  };
+
+  const handleRename = async (newName: string) => {
+    if (!schoolId) return;
+    await updateClass({ schoolId, classId, classData: { name: newName } }).unwrap();
+    toast.success('Class renamed');
+    setRenaming(false);
+    refetchClass();
   };
 
   const handleFileUpload = async (file: File, description?: string) => {
@@ -516,156 +447,51 @@ export default function ClassDetailPage() {
           </Link>
 
           {/* Class Header */}
-          <div className="flex items-start justify-between">
-            <div className="flex items-center gap-4">
-              {/* Class Icon */}
-              <div className="relative w-12 h-12 rounded-lg bg-[var(--avatar-placeholder-bg)] flex items-center justify-center shadow-lg flex-shrink-0">
-                <Image
-                  src="/assets/logos/agora_main.png"
-                  alt=""
-                  width={28}
-                  height={28}
-                  className="h-7 w-7 object-contain grayscale brightness-125"
-                  aria-hidden
-                />
-                {classNumber && (
-                  <span className="absolute bottom-0.5 right-1 text-[10px] font-bold leading-none text-[var(--avatar-placeholder-text)]">
-                    {classNumber}
-                  </span>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-3xl font-semibold tracking-tight text-[var(--light-text-primary)] dark:text-white" style={{ fontFamily: 'var(--font-heading)' }}>
+                  {classData.name}
+                </h1>
+                {!classData.isActive && (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">Inactive</span>
                 )}
               </div>
-
-              {/* Class Info */}
-              <div className="flex-1">
-                <div className="flex items-center gap-3 mb-2">
-                  <h1 className="font-bold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-card-title)' }}>
-                    {classData.name}
-                  </h1>
-                  <HelpVideoButton tutorial="class-detail" />
-                  <span className={`px-2.5 py-1 rounded-full font-medium ${classData.isActive
-                    ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                    : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
-                    }`} style={{ fontSize: 'var(--text-small)' }}>
-                    {classData.isActive ? 'Active' : 'Inactive'}
-                  </span>
-                </div>
-
-                {/* Class Details */}
-                <div className="flex flex-wrap items-center gap-6 text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-body)' }}>
-                  <div className="flex items-center gap-2">
-                    <GraduationCap className="h-4 w-4 flex-shrink-0" />
+              <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+                <span>{activeSession?.session?.name ?? classData.academicYear}</span>
+                <span aria-hidden>·</span>
+                <span>
+                  {classData.studentsCount || 0} student{(classData.studentsCount || 0) === 1 ? '' : 's'}
+                </span>
+                <span aria-hidden>·</span>
+                {isArm ? (
+                  formTeacher ? (
                     <span>
-                      {classData.classLevel || 'N/A'} • {classData.academicYear || 'N/A'}
+                      {classData.type === 'PRIMARY' ? 'Class teacher' : 'Form teacher'}{' '}
+                      <Link href={`/dashboard/school/staff/${formTeacher.id}`} className="font-medium text-[var(--light-text-primary)] hover:text-[var(--agora-blue)] dark:text-white">
+                        {formTeacher.name}
+                      </Link>
                     </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <User className="h-4 w-4 flex-shrink-0" />
-                    {classData.type === 'PRIMARY' ? (
-                      teachersByRole.formTeachers.length > 0 ? (
-                        <>
-                          <Link
-                            href={`/dashboard/school/staff/${teachersByRole.formTeachers[0].teacherId}`}
-                            className="font-medium hover:text-blue-600 dark:hover:text-blue-400 hover:underline"
-                          >
-                            {teachersByRole.formTeachers[0].firstName} {teachersByRole.formTeachers[0].lastName}
-                          </Link>
-                          <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
-                            <button
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setRemoveModal({ isOpen: true, teacher: teachersByRole.formTeachers[0] });
-                              }}
-                              title="Unassign teacher from this class"
-                              className="ml-1 p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 text-light-text-muted dark:text-dark-text-muted hover:text-red-600 dark:hover:text-red-400 transition-colors"
-                            >
-                              <UserX className="h-3.5 w-3.5 text-red-500" />
-                            </button>
-                          </PermissionGate>
-                        </>
-                      ) : classData.teachers.length > 0 ? (
-                        <>
-                          <Link
-                            href={`/dashboard/school/staff/${classData.teachers[0].teacherId}`}
-                            className="font-medium hover:text-blue-600 dark:hover:text-blue-400 hover:underline"
-                          >
-                            {classData.teachers[0].firstName} {classData.teachers[0].lastName}
-                          </Link>
-                          <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
-                            <button
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setRemoveModal({ isOpen: true, teacher: classData.teachers[0] });
-                              }}
-                              title="Unassign teacher from this class"
-                              className="ml-1 p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 text-light-text-muted dark:text-dark-text-muted hover:text-red-600 dark:hover:text-red-400 transition-colors"
-                            >
-                              <UserX className="h-3.5 w-3.5" />
-                            </button>
-                          </PermissionGate>
-                        </>
-                      ) : (
-                        <>
-                          <span className="italic">No teacher assigned</span>
-                        </>
-                      )
-                    ) : classData.type === 'SECONDARY' ? (
-                      teachersByRole.formTeachers.length > 0 ? (
-                        <>
-                          <Link
-                            href={`/dashboard/school/staff/${teachersByRole.formTeachers[0].teacherId}`}
-                            className="font-medium hover:text-blue-600 dark:hover:text-blue-400 hover:underline"
-                          >
-                            {teachersByRole.formTeachers[0].firstName} {teachersByRole.formTeachers[0].lastName}
-                          </Link>
-                        </>
-                      ) : (
-                        <>
-                          <span className="italic">No form teacher assigned</span>
-                        </>
-                      )
-                    ) : (
-                      <>
-                        {classData.teachers.length > 0 ? (
-                          <span>{classData.teachers.length} lecturer{classData.teachers.length !== 1 ? 's' : ''} assigned</span>
-                        ) : (
-                          <>
-                            <span className="italic">No lecturer assigned</span>
-                          </>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Users className="h-4 w-4 flex-shrink-0" />
-                    <span>{classData.studentsCount || 0} student{(classData.studentsCount || 0) !== 1 ? 's' : ''} enrolled</span>
-                  </div>
-                </div>
-              </div>
+                  ) : (
+                    <button type="button" onClick={() => handleTabChange('teachers')} className="text-rose-600 hover:underline dark:text-rose-300">
+                      No {classData.type === 'PRIMARY' ? 'class' : 'form'} teacher yet
+                    </button>
+                  )
+                ) : (
+                  <span>
+                    {classData.teachers.length} lecturer{classData.teachers.length === 1 ? '' : 's'}
+                  </span>
+                )}
+              </p>
             </div>
-
-            {/* Actions */}
-            <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
-              <div className="flex items-center gap-2">
-                {classData.type === 'PRIMARY' && !hasFormTeacher && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="flex items-center gap-2 h-8 text-xs"
-                      onClick={() => setShowAssignModal(true)}
-                    >
-                      Assign Primary Teacher
-                    </Button>
-                  )}
-                <Button variant="ghost" size="sm" className="flex items-center gap-2 h-8 text-xs">
-                  <Edit className="h-3 w-3 mr-1" />
-                  Edit Class
+            <div className="flex items-center gap-2">
+              <HelpVideoButton tutorial="class-detail" />
+              <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
+                <Button variant="outline" size="sm" onClick={() => setRenaming(true)}>
+                  <Edit className="mr-1.5 h-3.5 w-3.5" /> Rename
                 </Button>
-              </div>
-            </PermissionGate>
+              </PermissionGate>
+            </div>
           </div>
         </div>
 
@@ -790,12 +616,14 @@ export default function ClassDetailPage() {
                                     )}
                                   </div>
                                   <div>
+                                    <PersonHover kind="student" id={student.id}>
                                     <Link
                                       href={`/dashboard/school/students/${student.id}`}
                                       className="font-medium text-light-text-primary dark:text-dark-text-primary hover:text-blue-600 dark:hover:text-blue-400"
                                     >
                                       {student.firstName} {student.lastName}
                                     </Link>
+                                    </PersonHover>
                                     {student.user?.email && (
                                       <p className="text-light-text-muted dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-small)' }}>
                                         {student.user.email}
@@ -887,9 +715,11 @@ export default function ClassDetailPage() {
                                 )}
                               </div>
                               <div className="min-w-0">
+                                <PersonHover kind="student" id={student.id}>
                                 <p className="font-bold text-light-text-primary dark:text-white truncate text-base">
                                   {student.firstName} {student.lastName}
                                 </p>
+                                </PersonHover>
                                 <div className="flex flex-col gap-1 mt-1">
                                   <div className="flex items-center gap-2">
                                     <span
@@ -950,117 +780,21 @@ export default function ClassDetailPage() {
             </div>
           )}
 
-          {/* Teachers Tab (PRIMARY and SECONDARY schools) */}
-          {activeTab === 'teachers' && (classData.type === 'SECONDARY' || classData.type === 'PRIMARY') && (
-            <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <GraduationCap className="h-6 w-6 text-green-600 dark:text-green-400" />
-                  <h3 className="font-black text-light-text-primary dark:text-dark-text-primary uppercase tracking-tight font-heading" style={{ fontSize: 'var(--text-section-title)' }}>
-                    Assigned Teachers
-                  </h3>
-                </div>
-                <div className="flex items-center gap-3">
-                  {(classData.type === 'PRIMARY' || (classData.type === 'SECONDARY' && !hasFormTeacher)) && (
-                    <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
-                      <Button variant="primary" size="sm" onClick={() => setShowAssignModal(true)} className="h-8 text-xs">
-                        <Plus className="h-3 w-3 mr-2" />
-                        Assign {classData.type === 'PRIMARY' ? 'Primary' : 'Form'} Teacher
-                      </Button>
-                    </PermissionGate>
-                  )}
-                </div>
-              </div>
-              {isLoadingTimetable && unifiedTeachers.length === 0 ? (
-                <div className="flex justify-center py-12">
-                  <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-                </div>
-              ) : unifiedTeachers.length === 0 ? (
-                <Card>
-                  <CardContent className="py-16 text-center">
-                    <EmptyStateIcon type="person_outline" />
-                    <p className="font-black text-light-text-primary dark:text-dark-text-primary mb-2 uppercase" style={{ fontSize: 'var(--text-card-title)' }}>
-                      No teachers assigned yet
-                    </p>
-                    <p className="text-light-text-muted dark:text-dark-text-muted font-bold font-heading max-w-md mx-auto" style={{ fontSize: 'var(--text-body)' }}>
-                      {classData.type === 'SECONDARY' 
-                        ? 'Teachers represent those assigned via the timetable or manually as form teachers.'
-                        : 'Assign a primary teacher to lead this class.'}
-                    </p>
-                  </CardContent>
-                </Card>
-              ) : (
-                <>
-                  {isLoadingTimetable && (
-                    <p className="text-xs font-medium text-light-text-muted dark:text-dark-text-muted flex items-center gap-2">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Loading subject teachers from timetable…
-                    </p>
-                  )}
-                  <Card>
-                    <CardContent className="p-0">
-                      <div className="divide-y divide-light-border dark:divide-dark-border">
-                        {paginatedTeachers.map((teacher) => (
-                          <TeacherCard
-                            key={teacher.teacherId}
-                            teacher={teacher}
-                            isPrimary={teachersByRole.formTeachers.some(ft => ft.teacherId === teacher.teacherId)}
-                            onRemove={() => setRemoveModal({ isOpen: true, teacher })}
-                          />
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  {/* Pagination */}
-                  {teacherTotalPages > 1 && (
-                    <div className="flex items-center justify-between pt-4">
-                      <p className="text-xs font-bold text-light-text-muted dark:text-dark-text-muted uppercase tracking-widest font-heading">
-                        Showing {(teachersPage - 1) * 9 + 1} to {Math.min(teachersPage * 9, unifiedTeachers.length)} of {unifiedTeachers.length} Teachers
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={teachersPage === 1}
-                          onClick={() => setTeachersPage(p => Math.max(1, p - 1))}
-                          className="h-8 w-8 p-0"
-                        >
-                          &lt;
-                        </Button>
-                        <div className="flex items-center gap-1">
-                          {Array.from({ length: teacherTotalPages }, (_, i) => i + 1).map((p) => (
-                            <Button
-                              key={p}
-                              variant={teachersPage === p ? 'primary' : 'ghost'}
-                              size={null as any}
-                              onClick={() => setTeachersPage(p)}
-                              className={cn(
-                                "h-8 w-8 p-0 text-xs font-black rounded-lg transition-all",
-                                teachersPage === p 
-                                  ? "bg-agora-blue text-white shadow-lg shadow-blue-500/20" 
-                                  : "text-light-text-muted dark:text-dark-text-muted hover:bg-light-surface dark:hover:bg-dark-surface/50"
-                              )}
-                            >
-                              {p}
-                            </Button>
-                          ))}
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={teachersPage === teacherTotalPages}
-                          onClick={() => setTeachersPage(p => Math.min(teacherTotalPages, p + 1))}
-                          className="h-8 w-8 p-0"
-                        >
-                          &gt;
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+          {/* Teachers: form teacher and who teaches each subject (Primary and Secondary) */}
+          {activeTab === 'teachers' && isArm && schoolId && (
+            <PermissionGate
+              resource={PermissionResource.CLASSES}
+              type={PermissionType.WRITE}
+              fallback={<ClassTeachingPanel schoolId={schoolId} classId={classId} />}
+            >
+              <ClassTeachingPanel
+                schoolId={schoolId}
+                classId={classId}
+                editable
+                onSetFormTeacher={() => setShowAssignModal(true)}
+                onRemoveFormTeacher={() => setConfirmRemoveForm(true)}
+              />
+            </PermissionGate>
           )}
 
           {/* Timetable Tab */}
@@ -1238,6 +972,23 @@ export default function ClassDetailPage() {
         </TabPanel>
 
         {/* Modals */}
+        <ConfirmModal
+          isOpen={confirmRemoveForm}
+          onClose={() => setConfirmRemoveForm(false)}
+          onConfirm={handleRemoveFormTeacher}
+          title={`Remove ${classData.type === 'PRIMARY' ? 'class' : 'form'} teacher`}
+          message={`${formTeacher?.name ?? 'This teacher'} will no longer be ${classData.type === 'PRIMARY' ? 'class' : 'form'} teacher of ${classData.name}. Their subject lessons stay as they are.`}
+          confirmText="Remove"
+          variant="danger"
+          isLoading={isSavingTeaching}
+        />
+        <EditClassModal
+          isOpen={renaming}
+          onClose={() => setRenaming(false)}
+          onConfirm={handleRename}
+          currentName={classData.name}
+          isLoading={isRenaming}
+        />
         {showAssignModal && schoolId && classData?.type && (
           <AssignTeacherToClassModal
             isOpen={showAssignModal}
@@ -1338,71 +1089,5 @@ export default function ClassDetailPage() {
         />
       </div>
     </ProtectedRoute>
-  );
-}
-
-// Teacher Card Component
-function TeacherCard({
-  teacher,
-  isPrimary = false,
-  onRemove,
-}: {
-  teacher: any;
-  isPrimary?: boolean;
-  onRemove: () => void;
-}) {
-  return (
-    <FadeInUp from={{ opacity: 0, y: 10 }} to={{ opacity: 1, y: 0 }} duration={0.5} className="w-full">
-      <div className="flex items-center justify-between p-4 hover:bg-light-surface dark:hover:bg-dark-surface/30 transition-colors group">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-[var(--avatar-placeholder-bg)] flex items-center justify-center text-[var(--avatar-placeholder-text)] font-black transition-transform group-hover:scale-105 shadow-inner">
-            <span>
-              {(teacher.firstName?.[0] || 'T')}{(teacher.lastName?.[0] || 'T')}
-            </span>
-          </div>
-          
-          <div className="flex flex-col gap-0.5">
-            <div className="flex items-center gap-2">
-              <Link
-                href={`/dashboard/school/staff/${teacher.teacherId}`}
-                className="font-black text-light-text-primary dark:text-dark-text-primary hover:text-agora-blue transition-colors uppercase tracking-tight"
-                style={{ fontSize: 'var(--text-small)' }}
-              >
-                {teacher.firstName} {teacher.lastName}
-              </Link>
-              {isPrimary && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-[0.1em] bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border border-amber-200/50 dark:border-amber-800/50">
-                  <Crown className="h-2.5 w-2.5" />
-                  Form
-                </span>
-              )}
-            </div>
-            
-            <p className="text-light-text-secondary dark:text-dark-text-secondary font-bold" style={{ fontSize: 'var(--text-tiny)' }}>
-              {teacher.subjects || teacher.subject || 'Staff Member'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Link 
-             href={`/dashboard/school/staff/${teacher.teacherId}`}
-             className="p-2 text-light-text-muted hover:text-agora-blue transition-colors rounded-lg hover:bg-light-bg dark:hover:bg-dark-bg"
-           >
-             <User className="h-4 w-4" />
-          </Link>
-          <PermissionGate resource={PermissionResource.CLASSES} type={PermissionType.WRITE}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onRemove}
-              className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 h-9 w-9 p-0 rounded-xl"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </PermissionGate>
-        </div>
-      </div>
-    </FadeInUp>
   );
 }

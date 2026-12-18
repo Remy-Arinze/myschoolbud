@@ -46,10 +46,11 @@ export interface GradingPolicy {
   templatesMode: 'SCHOOL_TEMPLATES' | 'TEACHER_DISCRETION';
   gradeLockDaysAfterTermEnd: number;
   reportCardReleaseMode: 'MANUAL' | 'AUTO_AFTER_LOCK' | 'AUTO_ON_TERM_END';
-  gradeApprovalRequired: boolean;
   showPositions?: boolean;
   principalCommentBands?: { min: number; comment: string }[] | null;
-  gradeApproverRoles: string[];
+  /** Who releases each section's results */
+  primaryResultsReleaser?: 'ADMIN' | 'FORM_TEACHER';
+  secondaryResultsReleaser?: 'ADMIN' | 'FORM_TEACHER';
   minAttendancePercentForExam: number;
 }
 

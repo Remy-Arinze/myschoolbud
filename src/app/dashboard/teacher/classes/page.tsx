@@ -3,11 +3,11 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
-import { Input } from '@/components/ui/Input';
+import { SearchInput } from '@/components/ui/SearchInput';
 import { Button } from '@/components/ui/Button';
-import { FadeInUp } from '@/components/ui/FadeInUp';
-import { BookOpen, Search, Users, Clock, MapPin, Loader2, AlertCircle } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Figure, FigureStrip, PageHeader, Panel, Tag } from '@/components/dashboard/PageKit';
+import { BookOpen, ChevronRight, Search, Users, Loader2, AlertCircle } from 'lucide-react';
 import { useGetMyClassesQuery, useGetMyTeacherSchoolQuery, useGetMyTeacherProfileQuery } from '@/lib/store/api/schoolAdminApi';
 import { useSchoolType } from '@/hooks/useSchoolType';
 import { getTerminology } from '@/lib/utils/terminology';
@@ -125,150 +125,151 @@ export default function TeacherClassesPage() {
     );
   }
 
+  const totalStudents = classes.reduce((n, c) => n + (c.studentsCount || 0), 0);
+  const subjectsOf = (c: any): string[] => {
+    const me = c.teachers?.find((t: any) => t.teacherId === teacher?.id);
+    return me?.subject ? String(me.subject).split(', ').filter(Boolean) : [];
+  };
+  const subjectCount = classes.reduce((n, c) => n + subjectsOf(c).length, 0);
+  const formClass = classes.find((c) => isFormTeacherOfClass(c, teacher?.id));
+  const levels = groupByLevel(filteredClasses);
+  const open = (id: string, tab?: string) => router.push(`/dashboard/teacher/classes/${id}${tab ? `?tab=${tab}` : ''}`);
+
   return (
     <ProtectedRoute roles={['TEACHER']}>
       <div className="w-full">
-        {/* Header */}
-        <FadeInUp from={{ opacity: 0, y: -20 }} to={{ opacity: 1, y: 0 }} duration={0.5} className="mb-8">
-          <h1 className="font-bold text-light-text-primary dark:text-dark-text-primary mb-2" style={{ fontSize: 'var(--text-page-title)' }}>
-            My {terminology.courses}
-          </h1>
-          <p className="text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-page-subtitle)' }}>
-            Manage your {terminology.courses.toLowerCase()} and view student information
-          </p>
-        </FadeInUp>
+        <PageHeader
+          title={`My ${terminology.courses.toLowerCase()}`}
+          meta={<span>Every class you teach or lead this session</span>}
+          actions={
+            formClass ? (
+              <Button variant="outline" size="sm" onClick={() => open(formClass.id)}>
+                <Users className="mr-1.5 h-4 w-4" />
+                My form class
+              </Button>
+            ) : undefined
+          }
+        />
 
-        {/* Search */}
-        <Card className="mb-6">
-          <CardContent className="pt-6">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-light-text-muted dark:text-dark-text-muted" />
-              <Input
-                placeholder="Search by subject, code, or class level..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
+        {classes.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-[var(--light-border)] bg-[var(--light-surface)] px-6 py-14 text-center dark:border-dark-border dark:bg-dark-card">
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-[var(--agora-blue)] dark:bg-dark-bg">
+              <BookOpen className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 text-xl font-semibold tracking-tight" style={{ fontFamily: 'var(--font-heading)' }}>
+              No {terminology.courses.toLowerCase()} yet
+            </h2>
+            <p className="mx-auto mt-1 max-w-md text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-body)' }}>
+              Once the school gives you a subject or a form class for this session, it shows here.
+            </p>
+          </div>
+        ) : (
+          <>
+            <FigureStrip cols={3} className="mb-6">
+              <Figure label={terminology.courses} value={classes.length} note={`across ${groupByLevel(classes).length} level${groupByLevel(classes).length === 1 ? '' : 's'}`} />
+              <Figure label="Students" value={totalStudents} note="in these classes" />
+              <Figure
+                label={currentType === 'PRIMARY' ? 'Your class' : 'Form class'}
+                value={formClass?.name ?? 'None'}
+                note={formClass ? `${formClass.studentsCount || 0} students you look after` : `${subjectCount} subject${subjectCount === 1 ? '' : 's'} taught`}
+                onClick={formClass ? () => open(formClass.id) : undefined}
               />
-            </div>
-          </CardContent>
-        </Card>
+            </FigureStrip>
 
-        {/* Classes Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredClasses.length === 0 ? (
-            <div className="col-span-full text-center py-12">
-              <BookOpen className="h-12 w-12 text-light-text-muted dark:text-dark-text-muted mx-auto mb-4" />
-              <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                No classes found matching your search.
+            {classes.length > 8 && (
+              <div className="mb-4 max-w-sm">
+                <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Find a class or subject" containerClassName="w-full" size="sm" />
+              </div>
+            )}
+
+            {levels.length === 0 ? (
+              <p className="rounded-3xl border border-[var(--light-border)] bg-white px-6 py-10 text-center text-[var(--light-text-muted)] dark:border-dark-border dark:bg-dark-card">
+                Nothing matches &ldquo;{searchQuery}&rdquo;.
               </p>
-            </div>
-          ) : (
-            filteredClasses.map((classItem, index) => {
-              const isForm = isFormTeacherOfClass(classItem, teacher?.id);
-              return (
-              <FadeInUp key={classItem.id} delay={index * 0.1} from={{ opacity: 0, y: 20 }} to={{ opacity: 1, y: 0 }} duration={0.5}>
-                <Card className="h-full hover:bg-light-surface dark:hover:bg-dark-bg hover:shadow-lg transition-all cursor-pointer" onClick={() => router.push(`/dashboard/teacher/classes/${classItem.id}`)}>
-                  <CardHeader>
-                    <div className="flex items-start justify-between mb-2 gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <CardTitle className="font-bold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-card-title)' }}>
-                            {classItem.name}
-                          </CardTitle>
-                          {isForm && currentType === 'SECONDARY' && (
-                            <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded border bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800">
-                              Form
-                            </span>
-                          )}
-                          {isForm && currentType === 'PRIMARY' && (
-                            <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded border bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800">
-                              My Class
-                            </span>
-                          )}
-                        </div>
-                        {classItem.code && (
-                          <p className="text-light-text-secondary dark:text-dark-text-secondary mt-1" style={{ fontSize: 'var(--text-body)' }}>
-                            {classItem.code}
-                          </p>
-                        )}
-                      </div>
-                      {classItem.classLevel && (
-                        <span className="px-2 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400 text-xs font-medium rounded shrink-0">
-                          {classItem.classLevel}
-                        </span>
-                      )}
+            ) : (
+              <Panel>
+                {levels.map((level, li) => (
+                  <motion.section
+                    key={level.name}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: Math.min(li * 0.03, 0.3) }}
+                    className={cn('flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center', li > 0 && 'border-t border-[var(--light-border)] dark:border-dark-border')}
+                  >
+                    <div className="md:w-40 md:shrink-0">
+                      <h2 className="font-semibold text-[var(--light-text-primary)] dark:text-white" style={{ fontSize: 'var(--text-card-title)' }}>
+                        {level.name}
+                      </h2>
+                      <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>
+                        {level.classes.length} {level.classes.length === 1 ? 'class' : 'classes'}
+                      </p>
                     </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      <div className="flex items-start gap-2">
-                        <Users className="h-4 w-4 text-light-text-muted dark:text-dark-text-muted mt-0.5 flex-shrink-0" />
-                        <div>
-                          <p className="font-medium text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-body)' }}>
-                            {classItem.studentsCount || 0} Students
-                          </p>
-                        </div>
-                      </div>
-                      {classItem.teachers && classItem.teachers.length > 0 && (
-                        <div className="flex items-start gap-2">
-                          <BookOpen className="h-4 w-4 text-light-text-muted dark:text-dark-text-muted mt-0.5 flex-shrink-0" />
-                          <div className="flex-1">
-                            {classItem.teachers
-                              .filter((t: any) => t.teacherId === classItem.teachers?.[0]?.teacherId)
-                              .map((teacher: any, idx: number) => (
-                                <div key={idx} className="text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-body)' }}>
-                                  {teacher.subject && (
-                                    <span className="font-medium">{teacher.subject}</span>
-                                  )}
-                                  {(teacher.isPrimary || teacher.isFormTeacher) && (
-                                    <span className={cn(
-                                      "ml-2 px-2 py-0.5 text-xs rounded font-medium",
-                                      currentType === 'SECONDARY' 
-                                        ? "bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400 border border-green-200 dark:border-green-800"
-                                        : "bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 border border-purple-200 dark:border-purple-800"
-                                    )}>
-                                      {currentType === 'SECONDARY' ? 'Form Teacher' : 'Primary Teacher'}
-                                    </span>
-                                  )}
-                                </div>
-                              ))}
+                    <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                      {level.classes.map((c) => {
+                        const isForm = isFormTeacherOfClass(c, teacher?.id);
+                        const mine = subjectsOf(c);
+                        return (
+                          <div
+                            key={c.id}
+                            role="link"
+                            tabIndex={0}
+                            onClick={() => open(c.id)}
+                            onKeyDown={(e) => e.key === 'Enter' && open(c.id)}
+                            className={cn(
+                              'group flex cursor-pointer items-center gap-3 rounded-2xl border bg-[var(--light-surface)] px-3 py-2.5 transition-colors hover:border-[var(--agora-blue)] focus-visible:border-[var(--agora-blue)] focus-visible:outline-none dark:bg-dark-bg',
+                              isForm ? 'border-blue-200 dark:border-blue-900' : 'border-[var(--light-border)] dark:border-dark-border',
+                            )}
+                          >
+                            <span
+                              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-lg font-semibold text-[var(--light-text-primary)] dark:bg-dark-card dark:text-white"
+                              style={{ fontFamily: 'var(--font-heading)' }}
+                            >
+                              {armLabel(c)}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[var(--light-text-primary)] dark:text-white" style={{ fontSize: 'var(--text-small)' }} title={mine.join(', ')}>
+                                {mine.length ? mine.join(', ') : currentType === 'PRIMARY' ? 'Your class' : 'Form class only'}
+                              </p>
+                              <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>
+                                {c.studentsCount || 0} student{(c.studentsCount || 0) === 1 ? '' : 's'}
+                              </p>
+                            </div>
+                            {isForm && <Tag>{currentType === 'PRIMARY' ? 'Yours' : 'Form'}</Tag>}
+                            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--light-text-muted)] transition-transform group-hover:translate-x-0.5" />
                           </div>
-                        </div>
-                      )}
-                      <div className="flex items-start gap-2">
-                        <Clock className="h-4 w-4 text-light-text-muted dark:text-dark-text-muted mt-0.5 flex-shrink-0" />
-                        <p className="text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-body)' }}>
-                          Academic Year: {classItem.academicYear}
-                        </p>
-                      </div>
-                      {classItem.description && (
-                        <div className="pt-2 border-t border-light-border dark:border-dark-border">
-                          <p className="text-xs text-light-text-secondary dark:text-dark-text-secondary">
-                            {classItem.description}
-                          </p>
-                        </div>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="w-full mt-2"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          router.push(`/dashboard/teacher/classes/${classItem.id}`);
-                        }}
-                      >
-                        View {terminology.courseSingular} Details →
-                      </Button>
+                        );
+                      })}
                     </div>
-                  </CardContent>
-                </Card>
-              </FadeInUp>
-            );
-            })
-          )}
-        </div>
+                  </motion.section>
+                ))}
+              </Panel>
+            )}
+          </>
+        )}
       </div>
     </ProtectedRoute>
   );
 }
 
+/** "JSS 1 A" in level "JSS 1" -> "A". Classes without arms keep their full name. */
+function armLabel(c: { name: string; classLevel?: string | null }): string {
+  const level = c.classLevel?.trim();
+  if (level && c.name.startsWith(level)) {
+    const rest = c.name.slice(level.length).trim();
+    if (rest) return rest;
+  }
+  return c.name.split(' ').pop() || c.name;
+}
+
+function groupByLevel<T extends { name: string; classLevel?: string | null }>(classes: T[]): { name: string; classes: T[] }[] {
+  const map = new Map<string, T[]>();
+  for (const c of classes) {
+    const key = c.classLevel?.trim() || 'Other classes';
+    (map.get(key) ?? map.set(key, []).get(key)!).push(c);
+  }
+  // The API already returns classes in level order; keep that order
+  return [...map.entries()].map(([name, list]) => ({
+    name,
+    classes: list.sort((x, y) => armLabel(x).localeCompare(armLabel(y), undefined, { numeric: true })),
+  }));
+}

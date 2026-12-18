@@ -9,9 +9,10 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { PlanFormModal } from '@/components/modals/PlanFormModal';
 import { PlatformFeeCard } from '@/components/bursary/PlatformFeeCard';
+import { PlanPricingModal } from '@/components/subscriptions/PlanPricingModal';
 import { useGetAllPlansAdminQuery, useDeletePlanAdminMutation, SubscriptionPlanDto } from '@/lib/store/api/subscriptionsApi';
 import Link from 'next/link';
-import { Plus, Edit2, Trash2, Check, X, ShieldAlert, ExternalLink } from 'lucide-react';
+import { Plus, Edit2, Trash2, Check, X, ShieldAlert, ExternalLink, Calculator } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 
@@ -21,6 +22,8 @@ export default function PlansPage() {
 
     const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
     const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlanDto | null>(null);
+
+    const [pricingPlan, setPricingPlan] = useState<SubscriptionPlanDto | null>(null);
 
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [planToDelete, setPlanToDelete] = useState<SubscriptionPlanDto | null>(null);
@@ -125,14 +128,30 @@ export default function PlansPage() {
                                         </CardTitle>
                                         <p className="text-sm text-light-text-secondary mt-1">{plan.description}</p>
                                         <div className="text-2xl font-black mt-2">
-                                            {plan.tierCode === 'FREE' ? 'Free' : plan.tierCode === 'CUSTOM' ? 'Custom' : `₦${plan.monthlyPrice.toLocaleString()}`}
+                                            {plan.tierCode === 'FREE' ? 'Free' : plan.tierCode === 'CUSTOM' ? 'Custom' : plan.monthlyPrice > 0 ? `₦${plan.monthlyPrice.toLocaleString()}` : 'Per student'}
                                             {plan.monthlyPrice > 0 && <span className="text-sm font-medium text-light-text-secondary">/mo</span>}
                                         </div>
+                                        {(() => {
+                                            const ng = plan.prices?.find((p) => p.country === 'NG' && p.isActive);
+                                            if (!ng) return null;
+                                            return (
+                                                <p className="mt-1 text-sm text-light-text-secondary">
+                                                    <span className="font-semibold text-light-text-primary dark:text-white">₦{Number(ng.termPricePerStudent).toLocaleString()}</span> per student per term
+                                                    {plan.pricingModel === 'PER_STUDENT_TERM' ? '' : ' · not yet how it bills'}
+                                                    {(plan.prices?.filter((p) => p.isActive).length ?? 0) > 1 && ` · ${plan.prices!.filter((p) => p.isActive).length} countries`}
+                                                </p>
+                                            );
+                                        })()}
                                     </div>
                                     <div className="flex flex-col gap-2">
                                         <Button variant="outline" size="icon" onClick={() => handleEdit(plan)}>
                                             <Edit2 className="w-4 h-4 text-blue-500" />
                                         </Button>
+                                        {plan.tierCode !== 'FREE' && (
+                                            <Button variant="outline" size="icon" onClick={() => setPricingPlan(plan)} aria-label="Per-student pricing" title="Per-student pricing">
+                                                <Calculator className="w-4 h-4 text-teal-600" />
+                                            </Button>
+                                        )}
                                         <Button variant="outline" size="icon" onClick={() => handleDeleteClick(plan)}>
                                             <Trash2 className="w-4 h-4 text-red-500" />
                                         </Button>
@@ -184,6 +203,8 @@ export default function PlansPage() {
                 onClose={() => setIsPlanModalOpen(false)}
                 plan={selectedPlan}
             />
+
+            <PlanPricingModal isOpen={!!pricingPlan} onClose={() => setPricingPlan(null)} plan={pricingPlan} />
 
             <ConfirmModal
                 isOpen={isDeleteModalOpen}

@@ -27,8 +27,20 @@ export function SheetChip({ status, className }: { status: SheetStatus; classNam
   return <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-medium', s.cls, className)}>{s.label}</span>;
 }
 
-export function ClassChip({ status, className }: { status: ClassStatus; className?: string }) {
-  const s = CLASS[status];
+/** A day in Lagos, e.g. "Fri 19 Dec". */
+export function releaseDay(iso: string | null | undefined, long = false) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString('en-GB', {
+    weekday: long ? 'long' : 'short',
+    day: 'numeric',
+    month: long ? 'long' : 'short',
+    timeZone: 'Africa/Lagos',
+  });
+}
+
+/** `scheduled`: released, but waiting for the term's release date. */
+export function ClassChip({ status, scheduled, className }: { status: ClassStatus; scheduled?: boolean; className?: string }) {
+  const s = scheduled && status === 'RELEASED' ? { label: 'Waiting for release date', cls: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300' } : CLASS[status];
   return <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-medium', s.cls, className)}>{s.label}</span>;
 }
 
@@ -39,8 +51,15 @@ export function ordinal(n: number | null | undefined) {
   return `${n}${suf}`;
 }
 
+/** Raw scores: whole numbers stay whole, others get `dp` places. */
 export const num = (n: number | null | undefined, dp = 1) =>
   n == null ? '–' : Number.isInteger(n) ? String(n) : n.toFixed(dp);
+
+/** A student's overall average: always 2 places, the figure positions are ranked on. */
+export const avg = (n: number | null | undefined) => (n == null ? '–' : n.toFixed(2));
+
+/** Subject statistics (class average, highest, lowest): always 1 place. */
+export const stat = (n: number | null | undefined) => (n == null ? '–' : n.toFixed(1));
 
 /** A quiet notice line: info, warn or error. */
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'error'; children: React.ReactNode }) {
@@ -52,5 +71,5 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | '
   return <div className={cn('rounded-lg border px-3 py-2 text-sm', cls)}>{children}</div>;
 }
 
-export const card = 'rounded-xl border border-light-border bg-light-card dark:border-dark-border dark:bg-dark-card';
+export const card = 'rounded-3xl border border-[var(--light-border)] bg-white dark:border-dark-border dark:bg-dark-card';
 export const muted = 'text-light-text-muted dark:text-dark-text-muted';

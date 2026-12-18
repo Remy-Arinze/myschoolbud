@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonHover } from '@/components/people/PersonHover';
 import { Segmented } from '@/components/ui/Segmented';
 import { HelpVideoButton } from '@/components/ui/HelpVideoButton';
 import { useState, useEffect, useMemo, Suspense } from 'react';
@@ -363,7 +364,7 @@ function StudentsPageContent() {
                       >
                         <StudentAvatar size="lg" profileImage={student.profileImage} firstName={student.firstName} lastName={student.lastName} />
                         <div className="w-full min-w-0">
-                          <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                          <PersonHover kind="student" id={student.id} className="justify-center"><p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p></PersonHover>
                           <p className="truncate tabular-nums text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>{student.uid}</p>
                         </div>
                         <div className="mt-auto flex w-full items-center justify-between gap-2 border-t border-[var(--light-border)] pt-3">
@@ -414,7 +415,7 @@ function StudentsPageContent() {
                         >
                           <StudentAvatar profileImage={student.profileImage} firstName={student.firstName} lastName={student.lastName} />
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p>
+                            <PersonHover kind="student" id={student.id} className="justify-center"><p className="truncate font-medium text-[var(--light-text-primary)]" style={{ fontSize: 'var(--text-body)' }}>{name}</p></PersonHover>
                             <p className="truncate tabular-nums text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
                               {student.uid}
                               <span className="md:hidden">{cls ? ` · ${cls}` : ''}</span>

@@ -42,21 +42,20 @@ export function priceLabel(p: { min: number; max: number }) {
 }
 
 /** A fee plan as a bank-app card: gradient face, collection ring, and a nudge when a new period needs billing. */
-export function PocketCard({ p, onBill, billing, collecting }: { p: PocketSummary; onBill?: () => void; billing?: boolean; collecting?: boolean }) {
+export function PocketCard({ p, onBill, billing }: { p: PocketSummary; onBill?: () => void; billing?: boolean }) {
   const t = templateFor(p.template);
   const Icon = t.icon;
   const cur = p.current;
   const rate = cur?.expected ? (cur.collected ?? 0) / cur.expected : 0;
   const paused = p.status !== 'ACTIVE';
   // Free plan after a downgrade: the plan no longer bills; it collects what's owed, then it's done.
-  const closed = collecting && (!cur || (cur.outstanding ?? 0) <= 0);
 
   return (
-    <div className={cn('group relative flex h-full flex-col overflow-hidden rounded-3xl border border-[var(--light-border)] bg-white shadow-[0_1px_2px_rgba(2,23,61,0.04)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(2,23,61,0.12)]', (paused || closed) && 'opacity-75')}>
+    <div className={cn('group relative flex h-full flex-col overflow-hidden rounded-3xl border border-[var(--light-border)] bg-white shadow-[0_1px_2px_rgba(2,23,61,0.04)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(2,23,61,0.12)]', paused && 'opacity-75')}>
       <TransitionLink href={`/dashboard/school/bursary/plans/${p.id}`} className="absolute inset-0 z-10 rounded-3xl" aria-label={`Open ${p.name}`} />
 
       <SharedElement name={`pocket-face-${p.id}`}>
-        <div className={cn('relative overflow-hidden bg-gradient-to-br p-5 text-white', paused || closed ? 'from-slate-500 to-slate-400' : t.tone)}>
+        <div className={cn('relative overflow-hidden bg-gradient-to-br p-5 text-white', paused ? 'from-slate-500 to-slate-400' : t.tone)}>
           <div className="absolute -right-8 -top-8 h-28 w-28 rounded-full bg-white/10 transition-transform duration-500 group-hover:scale-125" />
           <div className="relative flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -68,17 +67,13 @@ export function PocketCard({ p, onBill, billing, collecting }: { p: PocketSummar
                   {p.name}
                 </h3>
                 <p className="flex items-center gap-1 opacity-85" style={{ fontSize: 'var(--text-tiny)' }}>
-                  {paused || collecting ? <Pause className="h-3 w-3" /> : <Repeat className="h-3 w-3" />}
+                  {paused ? <Pause className="h-3 w-3" /> : <Repeat className="h-3 w-3" />}
                   {p.status === 'ARCHIVED'
                     ? 'Archived'
-                    : collecting
-                      ? closed
-                        ? 'Finished · all paid'
-                        : 'Collecting only · no new bills'
-                      : p.status === 'PAUSED'
-                        ? 'Paused'
-                        : RECURRENCE_LABEL[p.recurrence]}
-                  {!paused && !collecting && p.recurrence !== 'ONE_OFF' && p.autoBill && ' · auto'}
+                    : p.status === 'PAUSED'
+                      ? 'Paused'
+                      : RECURRENCE_LABEL[p.recurrence]}
+                  {!paused && p.recurrence !== 'ONE_OFF' && p.autoBill && ' · auto'}
                 </p>
               </div>
             </div>
@@ -119,7 +114,7 @@ export function PocketCard({ p, onBill, billing, collecting }: { p: PocketSummar
           <span>
             {priceLabel(p.priceRange)} each · {p.lineCount} item{p.lineCount === 1 ? '' : 's'}
           </span>
-          {p.pending && !paused && !collecting && onBill && (
+          {p.pending && !paused && onBill && (
             <button
               type="button"
               onClick={onBill}

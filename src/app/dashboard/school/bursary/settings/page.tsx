@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Layers, Lock, Plus, ShieldAlert, ShieldCheck, ShieldOff, ListPlus } from 'lucide-react';
+import { ChevronDown, Layers, Lock, Plus, ShieldAlert, ShieldCheck, ShieldOff, ListPlus, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { PermissionGate } from '@/components/permissions/PermissionGate';
@@ -22,10 +22,13 @@ import {
   useUpdateBursarySettingsMutation,
   useUpdateFeeItemMutation,
 } from '@/lib/store/api/bursaryApi';
-import { BursaryShell, EmptyState, Panel, SkeletonRows, listVariants, rowVariants } from '@/components/bursary/kit';
+import { BursaryShell, EmptyState, Panel, SkeletonRows, listVariants, naira, rowVariants } from '@/components/bursary/kit';
 import { Toggle } from '@/components/bursary/StructureBuilder';
 import { FeeRemindersSection } from '@/components/bursary/FeeReminders';
 import { OnlinePaymentsPanel } from '@/components/bursary/OnlinePaymentsPanel';
+import { SchoolbudLinePanel } from '@/components/bursary/SchoolbudLinePanel';
+import { BudBundlePanel } from '@/components/bursary/BudBundlePanel';
+import { useBursaryMode } from '@/components/bursary/access';
 import { inputCls } from '@/components/bursary/RecordPaymentModal';
 
 const FREQ: Record<FeeFrequency, string> = { ONE_OFF: 'One-off', PER_TERM: 'Every term', PER_SESSION: 'Every session' };
@@ -42,6 +45,8 @@ export default function BursarySettingsPage() {
       <PageTransition>
         <BursaryShell title="Bursary settings" subtitle="Where fees are paid to, how families are reminded, and how fees work across the school.">
           <OnlinePaymentsPanel />
+          <SchoolbudLinePanel />
+          <BudBundlePanel />
           <FeeRemindersSection />
           <section className="space-y-4">
             <div>
@@ -283,9 +288,13 @@ function Policies() {
   const { hasPermission } = useCurrentAdminPermissions();
   // Changing school-wide fee rules needs Bursary full control (the server checks this too).
   const canAdmin = hasPermission(PermissionResource.BURSARY, PermissionType.ADMIN);
+  // The two-person proof check is part of Core and Pro.
+  const { full } = useBursaryMode();
   const s = data?.data;
   const [footer, setFooter] = useState('');
   useEffect(() => setFooter(s?.receiptFooter ?? ''), [s?.receiptFooter]);
+  const [minAmount, setMinAmount] = useState('');
+  useEffect(() => setMinAmount(s?.proofTwoPersonMinAmount != null ? String(s.proofTwoPersonMinAmount) : ''), [s?.proofTwoPersonMinAmount]);
 
   const save = async (patch: Parameters<typeof update>[0], msg = 'Saved') => {
     try {
@@ -349,6 +358,70 @@ function Policies() {
         <p className="mt-3 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>
           The receiving school never sees your fee records — only whether a transfer code was issued.
         </p>
+      </Panel>
+
+      <Panel title="Payment proofs" description="When a student uploads proof of a transfer or bank payment, someone checks it reached the school account before a receipt is issued.">
+        <div className="flex items-start gap-3">
+          <Toggle
+            on={s.proofTwoPersonCheck && full}
+            disabled={!canAdmin || saving || !full}
+            onChange={(v) => save({ proofTwoPersonCheck: v }, v ? 'Two people now confirm proofs' : 'One person confirms proofs')}
+          />
+          <div>
+            <p className="font-medium" style={{ fontSize: 'var(--text-body)' }}>Two people confirm each proof</p>
+            <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+              The first person checks it; a different person confirms it and the receipt goes out. Either can reject it.
+            </p>
+            {!full && (
+              <p className="mt-1 font-medium text-[var(--agora-blue)]" style={{ fontSize: 'var(--text-small)' }}>
+                Part of Core and Pro.
+              </p>
+            )}
+          </div>
+        </div>
+        {s.proofTwoPersonCheck && full && (
+          <div className="mt-4 space-y-2">
+            <label className="block">
+              <span className="mb-1.5 block font-medium" style={{ fontSize: 'var(--text-small)' }}>
+                Only for proofs of at least (₦)
+              </span>
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={minAmount}
+                readOnly={!canAdmin}
+                onChange={(e) => setMinAmount(e.target.value)}
+                placeholder="Leave empty for every proof"
+                className={inputCls}
+              />
+            </label>
+            {canAdmin && (
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  isLoading={saving}
+                  disabled={minAmount === (s.proofTwoPersonMinAmount != null ? String(s.proofTwoPersonMinAmount) : '')}
+                  onClick={() =>
+                    save(
+                      { proofTwoPersonMinAmount: minAmount.trim() ? Number(minAmount) : null },
+                      minAmount.trim() ? `Proofs of ${naira(Number(minAmount))} or more need two people` : 'Every proof needs two people',
+                    )
+                  }
+                >
+                  Save amount
+                </Button>
+              </div>
+            )}
+            {s.confirmers < 2 && (
+              <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 p-2.5 text-amber-900" style={{ fontSize: 'var(--text-small)' }}>
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                Only one person here can confirm payments, so proofs would wait forever. Give someone else Bursary access (edit or full control) in Staff.
+              </p>
+            )}
+          </div>
+        )}
       </Panel>
 
       <Panel title="Receipts">

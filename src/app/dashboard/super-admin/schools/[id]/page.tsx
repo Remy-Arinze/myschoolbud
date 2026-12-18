@@ -53,18 +53,20 @@ import {
   Trash2,
   BrainCircuit,
   Globe,
+  Receipt,
 } from 'lucide-react';
 import { LoisConfigPanel } from '@/components/ai/LoisConfigPanel';
 import { WebsiteShowcasePanel } from '@/components/schools/WebsiteShowcasePanel';
+import { SchoolTermBillsAdmin } from '@/components/subscriptions/SchoolTermBillsAdmin';
 
 export default function SchoolDetailPage() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
   const schoolId = params.id as string;
-  type SchoolTab = 'people' | 'lois' | 'website';
+  type SchoolTab = 'people' | 'lois' | 'website' | 'billing';
   const tabParam = searchParams.get('tab');
-  const defaultTab: SchoolTab = tabParam === 'lois' || tabParam === 'website' ? tabParam : 'people';
+  const defaultTab: SchoolTab = tabParam === 'lois' || tabParam === 'website' || tabParam === 'billing' ? tabParam : 'people';
   const [activeSchoolTab, setActiveSchoolTab] = useState<SchoolTab>(defaultTab);
 
   // State for modals
@@ -539,6 +541,7 @@ export default function SchoolDetailPage() {
               { id: 'people', label: 'People', icon: <Users className="h-4 w-4" /> },
               { id: 'lois', label: 'Lois AI Config', icon: <BrainCircuit className="h-4 w-4" /> },
               { id: 'website', label: 'Website', icon: <Globe className="h-4 w-4" /> },
+              { id: 'billing', label: 'Billing', icon: <Receipt className="h-4 w-4" /> },
             ] as { id: string; label: string; icon: JSX.Element }[]).map((tab) => (
               <button
                 key={tab.id}
@@ -726,6 +729,8 @@ export default function SchoolDetailPage() {
         {activeSchoolTab === 'website' && (
           <WebsiteShowcasePanel schoolId={schoolId} schoolName={school.name} />
         )}
+
+        {activeSchoolTab === 'billing' && <SchoolTermBillsAdmin schoolId={schoolId} />}
 
         {activeSchoolTab === 'lois' && (
           <LoisConfigPanel schoolId={schoolId} schoolName={school.name} />

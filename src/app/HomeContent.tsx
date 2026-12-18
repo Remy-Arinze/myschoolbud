@@ -189,10 +189,10 @@ export default function HomeContent({ schools = [] }: { schools?: ShowcaseSchool
               Questions schools ask us
             </h2>
             <div className="mt-8 rounded-lg bg-mk-paper p-6">
-              <p className="font-bold text-mk-ink">Priced in naira, by school size</p>
-              <p className="mt-2 leading-relaxed text-mk-body">Pay monthly or yearly. Plans grow from a single school to a group of campuses.</p>
+              <p className="font-bold text-mk-ink">Per student, per term. Never the holidays.</p>
+              <p className="mt-2 leading-relaxed text-mk-body">Free up to 50 students. Above that, pay for the students you have, three terms a year, or let families cover it through their fees.</p>
               <Link href="/pricing" className="mt-4 inline-block font-semibold text-mk-blue underline decoration-mk-blue/30 underline-offset-4 hover:decoration-mk-blue">
-                See plans and prices
+                Work out your price
               </Link>
             </div>
           </div>

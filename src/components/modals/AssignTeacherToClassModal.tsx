@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { 
   useGetStaffListQuery,
   useAssignTeacherToClassMutation,
+  useSaveTeachingChangesMutation,
   useGetClassesQuery,
   StaffListItem,
 } from '@/lib/store/api/schoolAdminApi';
@@ -50,7 +51,10 @@ export function AssignTeacherToClassModal({
     { skip: !isOpen || schoolType !== 'PRIMARY' }
   );
 
-  const [assignTeacher, { isLoading: isAssigning }] = useAssignTeacherToClassMutation();
+  const [assignTeacher, { isLoading: isAssigningCourse }] = useAssignTeacherToClassMutation();
+  // Primary/Secondary arms save the same way as the who-teaches board, so both always agree
+  const [saveTeaching, { isLoading: isSavingArm }] = useSaveTeachingChangesMutation();
+  const isAssigning = isAssigningCourse || isSavingArm;
 
   // Filter to only show teachers
   const teachers = useMemo(() => {
@@ -122,15 +126,20 @@ export function AssignTeacherToClassModal({
     if (!selectedTeacher) return;
 
     try {
-      await assignTeacher({
-        schoolId,
-        classId,
-        assignment: {
-          teacherId: selectedTeacher.id,
-          isPrimary: true, // Assigning as the main Form/Primary teacher
-          subject: undefined
-        },
-      }).unwrap();
+      if (schoolType === 'PRIMARY' || schoolType === 'SECONDARY') {
+        await saveTeaching({
+          schoolId,
+          schoolType,
+          changes: [],
+          classTeachers: [{ classArmId: classId, teacherId: selectedTeacher.id }],
+        }).unwrap();
+      } else {
+        await assignTeacher({
+          schoolId,
+          classId,
+          assignment: { teacherId: selectedTeacher.id, isPrimary: true, subject: undefined },
+        }).unwrap();
+      }
 
       toast.success(`${selectedTeacher.firstName} ${selectedTeacher.lastName} assigned to ${className}`);
       onSuccess?.();

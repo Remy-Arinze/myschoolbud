@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Upload, FileText, X, CheckCircle2, XCircle, AlertCircle, Download } from 'lucide-react';
 import { useBulkImportStudentsMutation } from '@/lib/store/api/schoolAdminApi';
 import toast from 'react-hot-toast';
+import { ReviewLockPanel, useSchoolUnderReview } from '@/components/review/UnderReview';
 
 interface StudentImportModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ interface ImportResult {
 }
 
 export function StudentImportModal({ isOpen, onClose, schoolId }: StudentImportModalProps) {
+  const underReview = useSchoolUnderReview();
   const [file, setFile] = useState<File | null>(null);
   const [showGuidance, setShowGuidance] = useState(true);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
@@ -92,6 +94,13 @@ Jane,Mary,Smith,2011-08-20,Primary 1,Gold,jane.smith@example.com,+2348012345681,
       size="xl"
     >
       <div className="space-y-4">
+        {underReview ? (
+          <ReviewLockPanel
+            title="Bulk import opens once your school is verified"
+            message="While our team reviews your school you can add up to 50 students one at a time from the Students page. Import the rest once you're verified."
+          />
+        ) : (
+        <>
         <p className="text-sm text-light-text-secondary dark:text-dark-text-secondary mb-4">
           Upload a CSV or Excel file to import multiple students at once. Uses the same validation as individual student admission.
         </p>
@@ -264,6 +273,8 @@ Jane,Mary,Smith,2011-08-20,Primary 1,Gold,jane.smith@example.com,+2348012345681,
               <Button onClick={handleClose}>Close</Button>
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
     </Modal>

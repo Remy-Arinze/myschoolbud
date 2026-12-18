@@ -3,6 +3,7 @@ import { apiSlice } from './apiSlice';
 // Enums
 export enum SubscriptionTier {
   FREE = 'FREE',
+  CORE = 'CORE',
   PRO = 'PRO',
   PRO_PLUS = 'PRO_PLUS',
   CUSTOM = 'CUSTOM',
@@ -211,6 +212,74 @@ export interface SubscriptionPlanDto {
   maxTeachers: number;
   maxAdmins: number;
   aiCredits: number;
+  /** How new purchases are billed: monthly/yearly price, or per student each term. */
+  pricingModel?: PlanPricingModel;
+  volumeBands?: VolumeBand[] | null;
+  aiCreditsPerStudent?: number;
+  minAiCredits?: number;
+  prices?: PlanPriceDto[];
+}
+
+export type PlanPricingModel = 'FLAT_PERIOD' | 'PER_STUDENT_TERM';
+
+export interface VolumeBand {
+  from: number;
+  discountPercent: number;
+}
+
+/** A plan's price in one country (money arrives as strings from Prisma Decimal). */
+export interface PlanPriceDto {
+  id?: string;
+  country: string;
+  currency: string;
+  termPricePerStudent: number | string;
+  termMinimum: number | string;
+  processingFee: number | string | null;
+  isActive: boolean;
+}
+
+export interface PlanPriceInput {
+  country: string;
+  currency: string;
+  termPricePerStudent: number;
+  termMinimum: number;
+  processingFee: number | null;
+  isActive: boolean;
+}
+
+export interface TermQuoteBandDto {
+  from: number;
+  to: number;
+  students: number;
+  discountPercent: number;
+  pricePerStudent: number;
+  amount: number;
+}
+
+export interface SchoolTermQuoteDto {
+  planId: string;
+  tier: SubscriptionTier;
+  planName: string;
+  pricingModel: PlanPricingModel;
+  country: string;
+  currency: string;
+  pricePerStudent: number;
+  termMinimum: number;
+  processingFee: number | null;
+  bands: VolumeBand[];
+  aiCreditsPerStudent: number;
+  minAiCredits: number;
+  quote: {
+    students: number;
+    bands: TermQuoteBandDto[];
+    subtotal: number;
+    termMinimum: number;
+    minimumApplied: boolean;
+    total: number;
+    effectivePerStudent: number;
+    aiCredits: number;
+  };
+  year: { fullYear: number; upfront: number };
 }
 
 // API Slice
@@ -342,6 +411,33 @@ export const subscriptionsApi = apiSlice.injectEndpoints({
       invalidatesTags: ['SubscriptionPlan'],
     }),
 
+    setPlanPricesAdmin: builder.mutation<ResponseDto<PlanPriceDto[]>, { id: string; prices: PlanPriceInput[] }>({
+      query: ({ id, prices }) => ({
+        url: `/subscription-plans/admin/${id}/prices`,
+        method: 'PUT',
+        body: { prices },
+      }),
+      invalidatesTags: ['SubscriptionPlan'],
+    }),
+
+    /** Public estimator: a public plan's term price for a student count in a country. */
+    getPlanQuote: builder.query<ResponseDto<SchoolTermQuoteDto>, { tier: SubscriptionTier; students: number; country?: string }>({
+      query: ({ tier, students, country }) => ({
+        url: '/subscription-plans/quote',
+        params: { tier, students, ...(country ? { country } : {}) },
+      }),
+      providesTags: ['SubscriptionPlan'],
+    }),
+
+    /** The school's own quote; omit students to use its current count. */
+    getSchoolPlanQuote: builder.query<ResponseDto<SchoolTermQuoteDto>, { tier: SubscriptionTier; students?: number }>({
+      query: ({ tier, students }) => ({
+        url: '/subscription-plans/school/quote',
+        params: { tier, ...(students !== undefined ? { students } : {}) },
+      }),
+      providesTags: ['SubscriptionPlan'],
+    }),
+
     deletePlanAdmin: builder.mutation<ResponseDto<void>, string>({
       query: (id) => ({
         url: `/subscription-plans/admin/${id}`,
@@ -372,6 +468,9 @@ export const {
   useCreatePlanAdminMutation,
   useUpdatePlanAdminMutation,
   useDeletePlanAdminMutation,
+  useSetPlanPricesAdminMutation,
+  useGetPlanQuoteQuery,
+  useGetSchoolPlanQuoteQuery,
   useGetAiUsageHistoryQuery,
 } = subscriptionsApi;
 

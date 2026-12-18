@@ -1,5 +1,6 @@
 'use client';
 
+import { ClassTeachingPanel } from '@/components/classes/ClassTeachingPanel';
 import React, { useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -154,71 +155,6 @@ export default function StudentClassDetailPage() {
   // Timetable has its own loading state in the tab
   const isLoading = isDashboardLoading;
 
-  // Combine teachers from BOTH sources:
-  // 1. ClassTeacher records (classData.teachers) - primary/secondary class teachers
-  // 2. Timetable periods - teachers assigned to specific subjects/periods
-  const teachers = useMemo(() => {
-    const teacherMap = new Map<string, any>();
-    
-    // Add teachers directly assigned to class (from ClassTeacher records)
-    const directTeachers = classData?.teachers || [];
-    directTeachers.forEach((teacher: any) => {
-      if (teacher.id && !teacherMap.has(teacher.id)) {
-        teacherMap.set(teacher.id, {
-          id: teacher.id,
-          firstName: teacher.firstName || '',
-          lastName: teacher.lastName || '',
-          email: teacher.email || '',
-          phone: teacher.phone || '',
-          subject: teacher.subject || '',
-          isPrimary: teacher.isPrimary || false,
-          profileImage: teacher.profileImage || null,
-        });
-      }
-    });
-    
-    // Also extract teachers from timetable periods (for teachers assigned to specific subjects)
-    if (timetable && timetable.length > 0) {
-      timetable.forEach((period: any) => {
-        // Check for nested teacher object first, then fall back to flat fields
-        const teacherId = period.teacher?.id || period.teacherId;
-        const teacherName = period.teacher 
-          ? `${period.teacher.firstName} ${period.teacher.lastName}` 
-          : period.teacherName;
-        
-        if (teacherId && !teacherMap.has(teacherId)) {
-          if (period.teacher) {
-            // Use nested teacher object if available
-            teacherMap.set(teacherId, {
-              id: period.teacher.id,
-              firstName: period.teacher.firstName || '',
-              lastName: period.teacher.lastName || '',
-              email: period.teacher.email || '',
-              phone: period.teacher.phone || '',
-              subject: period.subjectName || period.courseName || '',
-              isPrimary: false,
-              profileImage: period.teacher.profileImage || null,
-            });
-          } else if (teacherName) {
-            // Fall back to flat fields
-            const nameParts = teacherName.split(' ');
-            teacherMap.set(teacherId, {
-              id: teacherId,
-              firstName: nameParts[0] || '',
-              lastName: nameParts.slice(1).join(' ') || '',
-              email: '',
-              phone: '',
-              subject: period.subjectName || period.courseName || '',
-              isPrimary: false,
-              profileImage: null,
-            });
-          }
-        }
-      });
-    }
-    
-    return Array.from(teacherMap.values());
-  }, [classData?.teachers, timetable]);
 
   const tabs = [
     {
@@ -388,89 +324,9 @@ export default function StudentClassDetailPage() {
             </div>
           )}
 
-          {/* Teachers Tab */}
-          {activeTab === 'teachers' && (
-            <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-light-text-primary dark:text-dark-text-primary">
-                    {terminology.staff}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {teachers.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {teachers.map((teacher: any) => {
-                        const initials = `${teacher.firstName?.charAt(0) || ''}${teacher.lastName?.charAt(0) || ''}`.toUpperCase();
-                        return (
-                        <Card key={teacher.id} className="border border-light-border dark:border-dark-border">
-                          <CardContent className="pt-6">
-                            <div className="flex items-start gap-4">
-                              {teacher.profileImage ? (
-                                <img
-                                  src={teacher.profileImage}
-                                  alt={`${teacher.firstName} ${teacher.lastName}`}
-                                  className="w-12 h-12 rounded-full object-cover flex-shrink-0"
-                                />
-                              ) : initials ? (
-                                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center flex-shrink-0">
-                                  <span className="text-white font-semibold text-sm">
-                                    {initials}
-                                  </span>
-                                </div>
-                              ) : (
-                                <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center flex-shrink-0">
-                                  <User className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                                </div>
-                              )}
-                              <div className="flex-1 min-w-0">
-                                <h3 className="font-semibold text-light-text-primary dark:text-dark-text-primary mb-1">
-                                  {teacher.firstName} {teacher.lastName}
-                                  {teacher.isPrimary && (
-                                    <span className="ml-2 text-xs text-blue-600 dark:text-blue-400">(Primary)</span>
-                                  )}
-                                </h3>
-                                {teacher.subject && (
-                                  <p className="text-sm text-light-text-secondary dark:text-dark-text-secondary mb-2">
-                                    {teacher.subject}
-                                  </p>
-                                )}
-                                <div className="space-y-1">
-                                  {teacher.email && (
-                                    <div className="flex items-center gap-2 text-sm text-light-text-secondary dark:text-dark-text-secondary">
-                                      <Mail className="h-4 w-4" />
-                                      <a href={`mailto:${teacher.email}`} className="hover:text-blue-600 dark:hover:text-blue-400">
-                                        {teacher.email}
-                                      </a>
-                                    </div>
-                                  )}
-                                  {teacher.phone && (
-                                    <div className="flex items-center gap-2 text-sm text-light-text-secondary dark:text-dark-text-secondary">
-                                      <Phone className="h-4 w-4" />
-                                      <a href={`tel:${teacher.phone}`} className="hover:text-blue-600 dark:hover:text-blue-400">
-                                        {teacher.phone}
-                                      </a>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="text-center py-12">
-                      <Users className="h-12 w-12 text-light-text-muted dark:text-dark-text-muted mx-auto mb-4" />
-                      <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                        No {terminology.staffSingular.toLowerCase()} assigned to this {terminology.courseSingular.toLowerCase()}
-                      </p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+          {/* Teachers: who teaches each subject this session */}
+          {activeTab === 'teachers' && schoolId && classData?.type !== 'TERTIARY' && (
+            <ClassTeachingPanel schoolId={schoolId} classId={classId} showPeriods={false} />
           )}
 
           {/* Resources Tab */}

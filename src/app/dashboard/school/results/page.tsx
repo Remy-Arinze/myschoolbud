@@ -10,11 +10,14 @@ import { TermPicker } from '@/components/ui/TermPicker';
 import { useSchoolType } from '@/hooks/useSchoolType';
 import { useGetActiveSessionQuery, useGetMySchoolQuery, useGetSessionsQuery } from '@/lib/store/api/schoolAdminApi';
 import { buildTermOptions } from '@/lib/academic/buildTermOptions';
-import { useGetResultsOverviewQuery, useReleaseCheckedClassesMutation } from '@/lib/store/api/resultsApi';
+import { useGetResultsOverviewQuery, useReleaseCheckedClassesMutation, useSetResultsReleaseDateMutation } from '@/lib/store/api/resultsApi';
 import { ScoreSheet } from '@/components/results/ScoreSheet';
 import { ClassResults } from '@/components/results/ClassResults';
-import { ClassChip, Notice, card, muted, errMsg } from '@/components/results/kit';
+import { ClassChip, Notice, card, muted, errMsg, releaseDay } from '@/components/results/kit';
 import { cn } from '@/lib/utils';
+import { ArrowLeft, CalendarClock, X } from 'lucide-react';
+import Link from 'next/link';
+import { PageHeader } from '@/components/dashboard/PageKit';
 
 export default function SchoolResultsPage() {
   return (
@@ -64,18 +67,54 @@ function SchoolResults() {
   const releasedCount = arms.filter((a) => a.status === 'RELEASED').length;
   const [releaseChecked, { isLoading: releasing }] = useReleaseCheckedClassesMutation();
   const [confirmAll, setConfirmAll] = useState(false);
+  const releaseBy = data?.data.releaseBy ?? 'ADMIN';
+  const releaseAt = data?.data.releaseAt ?? null;
+  const holding = !!releaseAt && new Date(releaseAt) > new Date();
+  const waiting = arms.filter((a) => a.scheduled).length;
+  const [saveDate, { isLoading: savingDate }] = useSetResultsReleaseDateMutation();
+  const [dateDraft, setDateDraft] = useState<string | null>(null);
+  const shownDate = dateDraft ?? (releaseAt ? lagosYmd(releaseAt) : '');
+  const setDate = async (date: string | null) => {
+    try {
+      const r = await saveDate({ schoolId: schoolId!, termId, date }).unwrap();
+      setDateDraft(null);
+      const moved = r.data.moved;
+      toast.success(
+        date
+          ? `Results go out on ${releaseDay(r.data.releaseAt, true)}${moved ? `, including ${moved} class${moved === 1 ? '' : 'es'} already released` : ''}.`
+          : moved
+            ? `Release date removed. ${moved} waiting class${moved === 1 ? '' : 'es'} went out now.`
+            : 'Release date removed. Classes go out as soon as they are released.',
+      );
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Results</h1>
-          <p className={cn('text-sm', muted)}>Teachers submit scores, form teachers check their class, and you release report cards.</p>
-        </div>
-        {terms.length > 0 && termId && (
-          <TermPicker terms={terms} value={termId} currentTermId={activeTermId} onChange={(t) => go({ term: t })} />
-        )}
-      </div>
+    <div className="w-full space-y-5">
+      {!(armId && subjectId) && (
+        <PageHeader
+          title="Results"
+          meta={
+            <span>
+              {releaseBy === 'FORM_TEACHER'
+                ? 'Teachers submit scores, and form teachers release their own class once it is complete.'
+                : releaseBy === 'MIXED'
+                  ? 'Teachers submit scores. In one section form teachers release their class; in the other they check it and you release.'
+                  : 'Teachers submit scores, form teachers check their class, and you release report cards.'}{' '}
+              <Link href="/dashboard/school/settings/profile?tab=grading#release" className="font-medium text-blue-600 hover:underline">
+                Change who releases
+              </Link>
+            </span>
+          }
+          actions={
+            terms.length > 0 && termId ? (
+              <TermPicker terms={terms} value={termId} currentTermId={activeTermId} onChange={(t) => go({ term: t })} />
+            ) : undefined
+          }
+        />
+      )}
 
       {!schoolId || loadingActive ? (
         <div className={cn(card, 'p-6 text-sm', muted)}>Loading…</div>
@@ -85,8 +124,9 @@ function SchoolResults() {
         <ScoreSheet schoolId={schoolId!} termId={termId} armId={armId} subjectId={subjectId} onBack={() => go({ arm: armId })} />
       ) : armId ? (
         <div className="space-y-3">
-          <button onClick={() => go({})} className="text-sm font-medium text-blue-600 hover:underline">
-            ← All classes
+          <button onClick={() => go({})} className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--light-text-secondary)] hover:text-[var(--light-text-primary)]">
+            <ArrowLeft className="h-4 w-4" />
+            All classes
           </button>
           <ClassResults schoolId={schoolId!} termId={termId} armId={armId} onOpenSheet={(s) => go({ arm: armId, subject: s })} />
         </div>
@@ -96,14 +136,50 @@ function SchoolResults() {
         <Notice tone="error">{errMsg(error)}</Notice>
       ) : (
         <>
+          <div className={cn(card, 'flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3')}>
+            <CalendarClock className="h-5 w-5 shrink-0 text-violet-600" />
+            <div className="min-w-[14rem] flex-1">
+              <div className="text-sm font-medium">
+                {holding ? `Results go out on ${releaseDay(releaseAt, true)} at 8am` : 'Release date'}
+              </div>
+              <p className={cn('text-xs', muted)}>
+                {holding
+                  ? 'Classes released before then wait, so every family gets results the same day.'
+                  : 'Optional. Set a day and every class released before it reaches students together that morning.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                aria-label="Release date"
+                value={shownDate}
+                min={lagosYmd(new Date().toISOString())}
+                onChange={(e) => setDateDraft(e.target.value)}
+                className="h-9 rounded-lg border border-light-border bg-transparent px-2 text-sm dark:border-dark-border"
+              />
+              {dateDraft !== null && dateDraft !== (releaseAt ? lagosYmd(releaseAt) : '') && dateDraft && (
+                <Button size="sm" disabled={savingDate} onClick={() => setDate(dateDraft)}>
+                  Save
+                </Button>
+              )}
+              {releaseAt && (
+                <Button size="sm" variant="ghost" aria-label="Remove release date" disabled={savingDate} onClick={() => setDate(null)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className={cn('text-sm', muted)}>
-              {arms.length} classes · {checked} checked and waiting · {releasedCount} released
+              {arms.length} classes{releaseBy !== 'FORM_TEACHER' && ` · ${checked} checked and waiting`} · {releasedCount} released
+              {waiting > 0 && ` (${waiting} waiting for ${releaseDay(releaseAt)})`}
               {isFetching && ' · refreshing…'}
             </p>
-            <Button disabled={!checked || releasing} onClick={() => setConfirmAll(true)}>
-              Release {checked || ''} checked class{checked === 1 ? '' : 'es'}
-            </Button>
+            {(releaseBy !== 'FORM_TEACHER' || checked > 0) && (
+              <Button disabled={!checked || releasing} onClick={() => setConfirmAll(true)}>
+                Release {checked || ''} checked class{checked === 1 ? '' : 'es'}
+              </Button>
+            )}
           </div>
           <div className={cn(card, 'overflow-x-auto')}>
             <table className="w-full min-w-[720px] text-sm">
@@ -142,7 +218,7 @@ function SchoolResults() {
                         {a.comments}/{a.students}
                       </td>
                       <td className="px-3 py-2.5">
-                        <ClassChip status={a.status} />
+                        <ClassChip status={a.status} scheduled={a.scheduled} />
                       </td>
                       <td className="px-3 py-2.5 text-right text-sm font-medium text-blue-600">Open</td>
                     </tr>
@@ -170,7 +246,7 @@ function SchoolResults() {
         isOpen={confirmAll}
         onClose={() => setConfirmAll(false)}
         title={`Release ${checked} checked class${checked === 1 ? '' : 'es'}?`}
-        message="Every student in these classes gets their report card now. You can reopen a class later if something is wrong."
+        message={`Every student in these classes gets their report card ${holding ? `on ${releaseDay(releaseAt, true)} at 8am` : 'now'}. You can reopen a class later if something is wrong.`}
         confirmText="Release"
         variant="primary"
         isLoading={releasing}
@@ -188,4 +264,9 @@ function SchoolResults() {
       />
     </div>
   );
+}
+
+/** YYYY-MM-DD of an instant, in Lagos. */
+function lagosYmd(iso: string) {
+  return new Date(new Date(iso).getTime() + 3_600_000).toISOString().slice(0, 10);
 }

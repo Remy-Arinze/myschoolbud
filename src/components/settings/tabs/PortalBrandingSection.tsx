@@ -24,7 +24,8 @@ export function PortalBrandingSection() {
   const token = useSelector((state: RootState) => state.auth.token);
   const school = schoolRes?.data;
   const tier = subRes?.data?.tier || SubscriptionTier.FREE;
-  const paid = tier === SubscriptionTier.PRO_PLUS || tier === SubscriptionTier.CUSTOM;
+  // Any paid plan (Core and Pro differ only by AI)
+  const paid = tier !== SubscriptionTier.FREE;
 
   // const [accentColor, setAccentColor] = useState('');
   const [loginTagline, setLoginTagline] = useState('');
@@ -156,7 +157,7 @@ export function PortalBrandingSection() {
         </p>
         <label className="flex items-center gap-2 mt-4" style={settingsText.body}>
           <Checkbox checked={hidePlatformMark} disabled={!paid} onCheckedChange={(v) => setHidePlatformMark(!!v)} />
-          Hide “Powered by Schoolbud” {paid ? '' : '(Pro Plus)'}
+          Hide “Powered by Schoolbud” {paid ? '' : '(paid plans)'}
         </label>
         <Button className="mt-4" onClick={saveBranding} disabled={saving}>Save branding</Button>
       </SettingsSection>
@@ -164,7 +165,7 @@ export function PortalBrandingSection() {
       {/* Custom domain — hidden until launch
       <SettingsSection title="Custom domain">
         <p className="mb-2" style={settingsText.body}>
-          Point a CNAME to <code>cname.myschoolbud.com</code>, then add the TXT verification record. Pro Plus and custom plans only.
+          Point a CNAME to <code>cname.myschoolbud.com</code>, then add the TXT verification record. Paid plans only.
         </p>
         <Input value={customHost} onChange={(e) => setCustomHost(e.target.value)} placeholder="portal.yourschool.edu.ng" disabled={!paid} />
         <div className="flex gap-2 mt-3">

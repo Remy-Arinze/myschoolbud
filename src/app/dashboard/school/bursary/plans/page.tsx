@@ -1,6 +1,5 @@
 'use client';
 
-import { useBursaryMode } from '@/components/bursary/access';
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, CalendarRange, FileStack, Plus, Tags, Wallet } from 'lucide-react';
@@ -18,7 +17,6 @@ type Filter = 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
 
 export default function PocketsPage() {
   const { data, isLoading } = useListPocketsQuery();
-  const { full, collecting } = useBursaryMode();
   const { data: structuresRes } = useGetFeeStructuresQuery();
   const { data: reviewRes } = useGetPriceReviewStatusQuery();
   const review = reviewRes?.data;
@@ -72,7 +70,7 @@ export default function PocketsPage() {
   return (
     <ProtectedRoute roles={['SCHOOL_ADMIN']}>
       <PageTransition>
-        <BursaryShell title="Fee plans" subtitle="Fees grouped into plans that bill themselves — every term, every session, or once." actions={full ? newButton : undefined}>
+        <BursaryShell title="Fee plans" subtitle="Fees grouped into plans that bill themselves — every term, every session, or once." actions={newButton}>
           {isLoading ? (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -173,10 +171,10 @@ export default function PocketsPage() {
               <motion.div key={filter} variants={listVariants} initial="hidden" animate="show" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {items.map((p) => (
                   <motion.div key={p.id} variants={rowVariants}>
-                    <PocketCard p={p} onBill={full ? () => doBill(p.id) : undefined} billing={billingId === p.id} collecting={collecting} />
+                    <PocketCard p={p} onBill={() => doBill(p.id)} billing={billingId === p.id} />
                   </motion.div>
                 ))}
-                {filter === 'ACTIVE' && full && (
+                {filter === 'ACTIVE' && (
                   <motion.div variants={rowVariants}>
                     <PermissionGate resource={PermissionResource.BURSARY} type={PermissionType.ADMIN}>
                       <TransitionLink

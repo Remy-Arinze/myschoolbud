@@ -1,6 +1,5 @@
 'use client';
 
-import { useBursaryMode } from '@/components/bursary/access';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -29,7 +28,6 @@ import { RecordPaymentModal } from '@/components/bursary/RecordPaymentModal';
 
 export default function BursaryOverviewPage() {
   const { data, isLoading } = useGetBursaryOverviewQuery();
-  const { full } = useBursaryMode();
   const [recording, setRecording] = useState(false);
   const o = data?.data;
 
@@ -41,7 +39,6 @@ export default function BursaryOverviewPage() {
           subtitle="Fees, payments and receipts — all in one place."
           actions={
             <>
-              {full && (
               <PermissionGate resource={PermissionResource.BURSARY} type={PermissionType.ADMIN}>
                 <TransitionLink href="/dashboard/school/bursary/plans/new">
                   <Button variant="outline" size="sm">
@@ -49,7 +46,6 @@ export default function BursaryOverviewPage() {
                   </Button>
                 </TransitionLink>
               </PermissionGate>
-              )}
               <PermissionGate resource={PermissionResource.BURSARY} type={PermissionType.WRITE}>
                 <Button variant="primary" size="sm" onClick={() => setRecording(true)}>
                   <Wallet className="mr-1 h-4 w-4" /> Record payment

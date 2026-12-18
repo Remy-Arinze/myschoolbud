@@ -34,6 +34,6 @@ export const HOME_FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'How much does it cost?',
-    a: 'Plans are priced in naira by school size, billed monthly or yearly. See the pricing page for current plans, or talk to us and we’ll help you choose.',
+    a: 'Schoolbud is free for schools with up to 50 students. Above that, you pay per student, per term, in naira, so you never pay for the holidays. Families can cover it through their fees if you choose. The pricing page works out your cost.',
   },
 ];

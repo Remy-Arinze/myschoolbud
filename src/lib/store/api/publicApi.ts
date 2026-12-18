@@ -8,6 +8,16 @@ export interface PublicSchool {
   state: string | null;
 }
 
+export interface ApplicationStatus {
+  applicant: string;
+  classLevel: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED';
+  submittedAt: string;
+  decidedAt: string | null;
+  reason: string | null;
+  school: { id: string; name: string; logo: string | null; email: string | null; phone: string | null };
+}
+
 export interface PlatformStats {
   totalSchools: number;
   totalStudents: number;
@@ -107,13 +117,25 @@ export const publicApi = createApi({
       transformResponse: (response: ResponseDto<any>) => response.data,
     }),
     getAdmissionConfig: builder.query<
-      { applicationsOpen: boolean; applicationDeadline?: string; formFields?: unknown[]; documentRequirements?: unknown[] },
+      {
+        applicationsOpen: boolean;
+        applicationDeadline?: string;
+        formFields?: unknown[];
+        documentRequirements?: unknown[];
+        /** The school's classes, so families pick a real one */
+        classLevels?: Array<{ name: string; type: string }>;
+      },
       string
     >({
       query: (schoolId) => `/public/schools/${schoolId}/admission-config`,
       transformResponse: (response: ResponseDto<any>) => response.data,
     }),
-    submitAdmissionApplication: builder.mutation<ResponseDto<any>, { schoolId: string; application: any }>({
+    /** A family's view of their application (private link from the email) */
+    getApplicationStatus: builder.query<ApplicationStatus, string>({
+      query: (token) => `/public/applications/${encodeURIComponent(token)}`,
+      transformResponse: (response: ResponseDto<ApplicationStatus>) => response.data,
+    }),
+    submitAdmissionApplication: builder.mutation<ResponseDto<{ id: string; statusToken: string; status: string }>, { schoolId: string; application: any }>({
       query: ({ schoolId, application }) => ({
         url: `/public/schools/${schoolId}/apply`,
         method: 'POST',
@@ -123,5 +145,7 @@ export const publicApi = createApi({
   }),
 });
 
-export const { useGetPublicSchoolsQuery, useGetPlatformStatsQuery, useRegisterSchoolMutation, useGetPublicSchoolQuery, useGetAdmissionConfigQuery, useSubmitAdmissionApplicationMutation, useCheckSlugAvailableQuery, useLazyCheckSlugAvailableQuery, useGetPortalByHostQuery } = publicApi;
+export const { useGetPublicSchoolsQuery, useGetPlatformStatsQuery, useRegisterSchoolMutation, useGetPublicSchoolQuery, useGetAdmissionConfigQuery, useSubmitAdmissionApplicationMutation, useCheckSlugAvailableQuery, useLazyCheckSlugAvailableQuery, useGetPortalByHostQuery,
+  useGetApplicationStatusQuery,
+} = publicApi;
 

@@ -9,7 +9,6 @@
  */
 
 import { Segmented } from '@/components/ui/Segmented';
-import { useBursaryMode } from '@/components/bursary/access';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
@@ -285,7 +284,6 @@ function Hero({
 }) {
   const t = templateFor(pocket.template);
   const Icon = t.icon;
-  const { full } = useBursaryMode();
   const [bill, { isLoading: billing }] = useBillPocketMutation();
   const [setStatus, { isLoading: changing }] = useSetPocketStatusMutation();
   const [reminding, setReminding] = useState(false);
@@ -404,7 +402,7 @@ function Hero({
             <dd>{latest?.publishedAt ? `Sent ${shortDate(latest.publishedAt)} (${fromToday(latest.publishedAt)})` : 'Not sent yet'}</dd>
           </dl>
 
-          {pocket.pending && !paused && canAdmin && full && (
+          {pocket.pending && !paused && canAdmin && (
             <motion.button
               type="button"
               onClick={doBill}
@@ -426,7 +424,7 @@ function Hero({
             </motion.button>
           )}
 
-          {full && !pocket.pending && !paused && !!pocket.waiting?.length && pocket.recurrence !== 'ONE_OFF' && (
+          {!pocket.pending && !paused && !!pocket.waiting?.length && pocket.recurrence !== 'ONE_OFF' && (
             <p className="flex items-center gap-2 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
               <Clock3 className="h-4 w-4 shrink-0" />
               {pocket.waiting.join(' and ')} {pocket.waiting.length === 1 ? 'has' : 'have'} no {pocket.recurrence === 'PER_SESSION' ? 'session' : 'term'} running yet.
@@ -434,7 +432,7 @@ function Hero({
             </p>
           )}
 
-          {full && !!unbilled?.count && !pocket.pending && (
+          {!!unbilled?.count && !pocket.pending && (
             <motion.div
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
@@ -465,7 +463,7 @@ function Hero({
 
           {(canAdmin || canRemind) && (
             <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-[var(--light-border)] pt-3">
-              {canAdmin && full && pocket.status !== 'ARCHIVED' && (
+              {canAdmin && pocket.status !== 'ARCHIVED' && (
                 <TransitionLink href={`/dashboard/school/bursary/plans/${pocket.id}/edit`}>
                   <PlanAction primary>
                     <Pencil className="h-4 w-4" /> Edit plan
@@ -476,7 +474,7 @@ function Hero({
                 <PlanMenu
                   light
                   items={[
-                    canRemind && full && roster?.cycle
+                    canRemind && roster?.cycle
                       ? {
                           key: 'remind',
                           icon: BellRing,
@@ -486,7 +484,7 @@ function Hero({
                           onSelect: () => setReminding(true),
                         }
                       : null,
-                    canAdmin && full
+                    canAdmin
                       ? pocket.status === 'ACTIVE'
                         ? { key: 'pause', icon: Pause, label: 'Pause', hint: 'No new bills until you resume', disabled: changing, onSelect: () => doStatus('PAUSED') }
                         : { key: 'resume', icon: Play, label: pocket.status === 'ARCHIVED' ? 'Restore' : 'Resume', disabled: changing, onSelect: () => doStatus('ACTIVE') }

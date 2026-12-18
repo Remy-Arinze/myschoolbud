@@ -133,7 +133,9 @@ const staggeredBaseQuery = retry(
       result.error?.status === 401 || 
       result.error?.status === 403 || 
       result.error?.status === 404 ||
-      result.error?.status === 400
+      result.error?.status === 400 ||
+      // Rate limited: retrying straight away only spends more of the budget that just ran out
+      result.error?.status === 429
     ) {
       retry.fail(result.error);
     }
@@ -148,7 +150,7 @@ const staggeredBaseQuery = retry(
 export const apiSlice = createApi({
   reducerPath: 'api',
   baseQuery: staggeredBaseQuery,
-  tagTypes: ['Student', 'School', 'User', 'Timetable', 'Event', 'Session', 'ClassLevel', 'ClassArm', 'Subject', 'Room', 'Class', 'ClassResource', 'StudentResource', 'Permission', 'RoleTemplate', 'Curriculum', 'Grade', 'Grades', 'Transfer', 'Subscription', 'SubscriptionPlan', 'TeacherSubject', 'Faculty', 'Department', 'SchoolErrors', 'Error', 'ErrorStats', 'TeacherWorkload', 'Assessments', 'Submissions', 'AiHistory', 'Attendance', 'SchemeOfWork', 'AgoraCurriculum', 'AgoraCurriculumSource', 'AgoraSubject', 'Campaigns', 'LoisSystemConfig', 'LoisSkills', 'LoisInsights', 'Notification', 'SchoolSettings', 'BackupStatus', 'SubjectPlan', 'TeachingBoard', 'SubjectTracks', 'SubjectChoices', 'Results', 'SchoolShowcase'],
+  tagTypes: ['Student', 'School', 'User', 'Timetable', 'Event', 'Session', 'ClassLevel', 'ClassArm', 'Subject', 'Room', 'Class', 'ClassResource', 'StudentResource', 'Permission', 'RoleTemplate', 'Curriculum', 'Grade', 'Grades', 'Transfer', 'Subscription', 'SubscriptionPlan', 'TeacherSubject', 'Faculty', 'Department', 'SchoolErrors', 'Error', 'ErrorStats', 'TeacherWorkload', 'Assessments', 'Submissions', 'AiHistory', 'Attendance', 'SchemeOfWork', 'AgoraCurriculum', 'AgoraCurriculumSource', 'AgoraSubject', 'Campaigns', 'LoisSystemConfig', 'LoisSkills', 'LoisInsights', 'Notification', 'SchoolSettings', 'BackupStatus', 'SubjectPlan', 'TeachingBoard', 'SubjectTracks', 'SubjectChoices', 'Results', 'SchoolShowcase', 'TermBilling'],
   endpoints: (builder) => ({
     changePassword: builder.mutation<
       { success: boolean; message: string },

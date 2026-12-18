@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Segmented } from '@/components/ui/Segmented';
+import { useSchoolType } from '@/hooks/useSchoolType';
 import {
   useGetSchoolSettingsQuery,
   useUpdateSettingsSectionMutation,
@@ -38,6 +40,12 @@ export function GradingSettingsTab() {
   const [newMarks, setNewMarks] = useState('');
 
   const [policy, setPolicy] = useState<Partial<GradingPolicy>>({});
+  const { hasPrimary, hasSecondary } = useSchoolType();
+  // A school that runs neither (only tertiary, or not set up yet) still sees both
+  const releaseSections = [
+    ...(hasPrimary || !hasSecondary ? [{ key: 'primaryResultsReleaser' as const, label: 'Primary' }] : []),
+    ...(hasSecondary || !hasPrimary ? [{ key: 'secondaryResultsReleaser' as const, label: 'Secondary' }] : []),
+  ];
   const templates = (data?.data?.assessmentTemplates ?? []).filter((t) => !t.subjectId && t.isActive !== false);
   const columnMarks = (t: { weight?: number | null; maxScore: number }) => Number(t.weight ?? t.maxScore) || 0;
   const totalMarks = templates.reduce((a, t) => a + columnMarks(t), 0);
@@ -184,7 +192,33 @@ export function GradingSettingsTab() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Results & report cards" description="Teachers submit sheets, the form teacher checks the class, and the principal releases it.">
+      <SettingsSection title="Results & report cards" description="Teachers submit score sheets, the form teacher writes comments, and the class is released to students.">
+        <div id="release" className="mb-5 scroll-mt-24">
+          <Label>Who releases results?</Label>
+          <p className="mb-3 text-xs text-light-text-muted dark:text-dark-text-muted">
+            With admin sign-off, the form teacher checks the class and the principal, head teacher or any admin with results access releases it.
+            Otherwise the form teacher releases their own class once every subject is in and every comment is written. Admins are told, can
+            release any class themselves, and are the only ones who can reopen a class.
+          </p>
+          <div className="space-y-2">
+            {releaseSections.map((sec) => (
+              <div key={sec.key} className="flex flex-wrap items-center gap-3">
+                {releaseSections.length > 1 && <span className="w-20 text-sm font-medium">{sec.label}</span>}
+                <Segmented<'ADMIN' | 'FORM_TEACHER'>
+                  value={policy[sec.key] ?? 'ADMIN'}
+                  onChange={(v) => setPolicy((p) => ({ ...p, [sec.key]: v }))}
+                  options={[
+                    { value: 'ADMIN', label: 'An admin signs off' },
+                    { value: 'FORM_TEACHER', label: 'The form teacher releases' },
+                  ]}
+                />
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-light-text-muted dark:text-dark-text-muted">
+            To send every class out on the same day, set a release date on the Results page.
+          </p>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div><Label>Close score entry (days after term ends)</Label><Input type="number" value={policy.gradeLockDaysAfterTermEnd ?? 7} onChange={(e) => setPolicy((p) => ({ ...p, gradeLockDaysAfterTermEnd: Number(e.target.value) }))} /></div>
           <label className="flex items-center gap-2 sm:col-span-2"><Checkbox checked={policy.showPositions ?? true} onCheckedChange={(v) => setPolicy((p) => ({ ...p, showPositions: !!v }))} /> Show class positions on report cards</label>

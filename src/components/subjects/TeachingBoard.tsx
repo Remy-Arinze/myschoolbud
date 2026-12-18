@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonHover } from '@/components/people/PersonHover';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, Loader2, Search, UserMinus, Wand2, X } from 'lucide-react';
@@ -264,7 +265,7 @@ export function TeachingBoard({ schoolId, schoolType }: { schoolId: string; scho
                   >
                     <Face teacher={t} size={28} />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[13px] font-medium text-light-text-primary dark:text-dark-text-primary">{t.name}</div>
+                      <PersonHover kind="teacher" id={t.id}><div className="truncate text-[13px] font-medium text-light-text-primary dark:text-dark-text-primary">{t.name}</div></PersonHover>
                       <LoadBar load={load} cap={t.cap} state={state} />
                     </div>
                     <span

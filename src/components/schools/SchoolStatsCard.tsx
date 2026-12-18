@@ -10,6 +10,7 @@ interface SchoolStatsCardProps {
 
 const TIER_STYLES: Record<string, { bg: string; text: string; label: string }> = {
   FREE:     { bg: 'bg-gray-100 dark:bg-gray-800',         text: 'text-gray-600 dark:text-gray-400',   label: 'Free'      },
+  CORE:     { bg: 'bg-teal-100 dark:bg-teal-900/30',      text: 'text-teal-700 dark:text-teal-400',   label: 'Core'      },
   PRO:      { bg: 'bg-blue-100 dark:bg-blue-900/30',      text: 'text-blue-700 dark:text-blue-400',   label: 'Pro'       },
   PRO_PLUS: { bg: 'bg-purple-100 dark:bg-purple-900/30',  text: 'text-purple-700 dark:text-purple-400', label: 'Pro Plus' },
   CUSTOM:   { bg: 'bg-amber-100 dark:bg-amber-900/30',    text: 'text-amber-700 dark:text-amber-400', label: 'Custom'    },

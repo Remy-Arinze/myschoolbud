@@ -99,9 +99,10 @@ export function useSubscription(): SubscriptionManagement {
 
     const tierOrder: Partial<Record<SubscriptionTier, number>> = {
       [SubscriptionTier.FREE]: 0,
-      [SubscriptionTier.PRO]: 1,
-      [SubscriptionTier.PRO_PLUS]: 2,
-      [SubscriptionTier.CUSTOM]: 3,
+      [SubscriptionTier.CORE]: 1,
+      [SubscriptionTier.PRO]: 2,
+      [SubscriptionTier.PRO_PLUS]: 3,
+      [SubscriptionTier.CUSTOM]: 4,
     };
 
     const current = tierOrder[subscription.tier] ?? 0;

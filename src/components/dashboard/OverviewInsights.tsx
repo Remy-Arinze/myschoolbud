@@ -11,6 +11,9 @@ import { useGetOverviewInsightsQuery, type OverviewInsights } from '@/lib/store/
 const SECTION_LABEL = { PRIMARY: 'Primary', SECONDARY: 'Secondary' } as const;
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+/** Same rules as results: overall averages 2 places, subject averages 1 */
+const avg2 = (n: number) => n.toFixed(2);
+const avg1 = (n: number) => n.toFixed(1);
 
 /** The Overview's Insights tab: how the chosen section is doing, one calm block per area. */
 export function OverviewInsightsView({ schoolId, section }: { schoolId: string; section?: 'PRIMARY' | 'SECONDARY' }) {
@@ -107,12 +110,14 @@ function Bars({
   marker,
   suffix = '',
   lowBelow,
+  format = fmt,
 }: {
   rows: { label: string; value: number; hint?: string }[];
   max: number;
   marker?: { at: number; label: string };
   suffix?: string;
   lowBelow?: number;
+  format?: (n: number) => string;
 }) {
   const reduce = useReducedMotion();
   const top = Math.max(max, 1);
@@ -121,7 +126,7 @@ function Bars({
       {rows.map((r, i) => {
         const low = lowBelow !== undefined && r.value < lowBelow;
         return (
-          <li key={r.label} className="group grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3" title={r.hint ?? `${r.label}: ${fmt(r.value)}${suffix}`}>
+          <li key={r.label} className="group grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3" title={r.hint ?? `${r.label}: ${format(r.value)}${suffix}`}>
             <span className="truncate text-sm text-[var(--light-text-primary)] dark:text-slate-200">{r.label}</span>
             <span className="relative h-2 rounded-full bg-slate-100 dark:bg-white/10">
               <motion.span
@@ -138,8 +143,8 @@ function Bars({
                 />
               )}
             </span>
-            <span className={cn('w-12 text-right text-sm tabular-nums', low ? 'text-rose-600 dark:text-rose-300' : 'text-[var(--light-text-primary)] dark:text-white')}>
-              {fmt(r.value)}
+            <span className={cn('w-14 text-right text-sm tabular-nums', low ? 'text-rose-600 dark:text-rose-300' : 'text-[var(--light-text-primary)] dark:text-white')}>
+              {format(r.value)}
               {suffix}
             </span>
           </li>
@@ -224,10 +229,10 @@ function AcademicsBlock({ a }: { a: OverviewInsights['academics'] }) {
     <Block title="Academics" href="/dashboard/school/results" linkLabel="Results">
       <Figures
         items={[
-          { label: 'Average score', value: fmt(a.average), note: a.term },
+          { label: 'Average score', value: avg2(a.average), note: a.term },
           { label: 'Passed', value: pct(a.passRate), note: `Average of ${fmt(a.passMark)} or more` },
-          { label: 'Strongest subject', value: <span className="text-lg">{best?.name ?? '–'}</span>, note: best ? `Average ${fmt(best.average)}` : undefined },
-          { label: 'Needs attention', value: <span className="text-lg">{weakest?.name ?? '–'}</span>, note: weakest ? `Average ${fmt(weakest.average)}` : undefined },
+          { label: 'Strongest subject', value: <span className="text-lg">{best?.name ?? '–'}</span>, note: best ? `Average ${avg1(best.average)}` : undefined },
+          { label: 'Needs attention', value: <span className="text-lg">{weakest?.name ?? '–'}</span>, note: weakest ? `Average ${avg1(weakest.average)}` : undefined },
         ]}
       />
       <Divider />
@@ -236,11 +241,11 @@ function AcademicsBlock({ a }: { a: OverviewInsights['academics'] }) {
           <SubHead aside={<span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-slate-400" /> pass mark {fmt(a.passMark)}</span>}>
             Subject averages
           </SubHead>
-          <Bars max={100} marker={{ at: a.passMark, label: 'Pass mark' }} lowBelow={a.passMark} rows={a.subjects.map((x) => ({ label: x.name, value: x.average, hint: `${x.name}: average ${fmt(x.average)} across ${x.takers} students` }))} />
+          <Bars max={100} format={avg1} marker={{ at: a.passMark, label: 'Pass mark' }} lowBelow={a.passMark} rows={a.subjects.map((x) => ({ label: x.name, value: x.average, hint: `${x.name}: average ${avg1(x.average)} across ${x.takers} students` }))} />
         </div>
         <div className="lg:col-span-2">
           <SubHead aside={`${a.classesReleased} released`}>Classes</SubHead>
-          <Bars max={100} lowBelow={a.passMark} rows={a.classes.map((c) => ({ label: c.name, value: c.average, hint: `${c.name}: average ${fmt(c.average)} (${c.students} students)` }))} />
+          <Bars max={100} format={avg2} lowBelow={a.passMark} rows={a.classes.map((c) => ({ label: c.name, value: c.average, hint: `${c.name}: average ${avg2(c.average)} (${c.students} students)` }))} />
         </div>
       </div>
     </Block>

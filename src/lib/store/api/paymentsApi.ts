@@ -10,6 +10,8 @@ export interface PricingPlan {
 
 export interface PricingResponse {
   FREE: PricingPlan;
+  /** Only present once Core is public */
+  CORE?: PricingPlan;
   PRO: PricingPlan;
   PRO_PLUS: PricingPlan;
   CUSTOM?: PricingPlan;

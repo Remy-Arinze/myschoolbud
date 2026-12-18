@@ -2,8 +2,10 @@
 
 import { useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
+import { saveFile } from '@/lib/download';
 
-type DownloadTrigger = () => Promise<{ data?: Blob | undefined; error?: unknown }>;
+/** A lazy RTK query whose data is an object URL (see lib/download) */
+type DownloadTrigger = () => Promise<{ data?: string | undefined; error?: unknown }>;
 
 interface UseFileDownloadOptions {
   defaultFilename?: string;
@@ -43,15 +45,8 @@ export function useFileDownload(options?: UseFileDownloadOptions): UseFileDownlo
           return;
         }
 
-        if (result.data instanceof Blob && result.data.size > 0) {
-          const blobUrl = URL.createObjectURL(result.data);
-          const a = document.createElement('a');
-          a.href = blobUrl;
-          a.download = filename ?? options?.defaultFilename ?? 'download';
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(blobUrl);
+        if (typeof result.data === 'string' && result.data) {
+          saveFile(result.data, filename ?? options?.defaultFilename ?? 'download');
         } else {
           toast.error('No file data received. Please try again.');
         }

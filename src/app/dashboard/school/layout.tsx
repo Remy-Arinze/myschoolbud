@@ -3,6 +3,7 @@
 import { ReactNode } from 'react';
 import { ProtectedSchoolRoute } from '@/components/permissions/ProtectedSchoolRoute';
 import { SchoolBillingShell } from '@/components/billing/SchoolBillingShell';
+import { UnderReviewBanner } from '@/components/review/UnderReview';
 import { StaffDashboardShell } from '@/components/layout/StaffDashboardShell';
 import { useDashboardBodyClass } from '@/hooks/useDashboardBodyClass';
 import { DASHBOARD_BODY_CLASSES } from '@/lib/constants/dashboard-theme';
@@ -20,7 +21,14 @@ export default function SchoolAdminLayout({
 
   return (
     <ProtectedSchoolRoute>
-      <StaffDashboardShell header={<SchoolBillingShell />}>
+      <StaffDashboardShell
+        header={
+          <>
+            <UnderReviewBanner />
+            <SchoolBillingShell />
+          </>
+        }
+      >
         {children}
       </StaffDashboardShell>
     </ProtectedSchoolRoute>

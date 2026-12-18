@@ -127,7 +127,7 @@ export function useSidebarConfig(): {
         { label: 'Timetables', href: '/dashboard/school/timetables', icon: Clock, permission: PermissionResource.TIMETABLES },
         { label: 'Results', href: '/dashboard/school/results', icon: ClipboardList, permission: PermissionResource.GRADES },
         { label: 'Calendar', href: '/dashboard/school/calendar', icon: Calendar, permission: PermissionResource.CALENDAR },
-        { label: 'Applications', href: '/dashboard/school/applications', icon: ArrowRightLeft, permission: PermissionResource.ADMISSIONS }, // Transfers/Applications use same permission as admissions
+        { label: 'Admissions', href: '/dashboard/school/applications', icon: ArrowRightLeft, permission: PermissionResource.ADMISSIONS }, // Transfers/Applications use same permission as admissions
         { label: 'Bursary', href: '/dashboard/school/bursary', icon: Wallet, permission: PermissionResource.BURSARY },
         { label: 'Subscription', href: '/dashboard/school/subscription', icon: CreditCard, permission: PermissionResource.SUBSCRIPTIONS, principalOnly: true },
         { label: 'Notifications', href: '/dashboard/school/notifications', icon: Bell, permission: PermissionResource.OVERVIEW },

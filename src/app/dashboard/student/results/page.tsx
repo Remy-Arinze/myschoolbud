@@ -7,7 +7,7 @@ import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Button } from '@/components/ui/Button';
 import { Segmented } from '@/components/ui/Segmented';
 import { saveFile, useGetMyReportCardsQuery, useLazyDownloadMyReportCardQuery } from '@/lib/store/api/resultsApi';
-import { Notice, card, muted, num, errMsg } from '@/components/results/kit';
+import { Notice, card, muted, num, avg, stat, errMsg } from '@/components/results/kit';
 import { cn } from '@/lib/utils';
 
 /** Report cards the school has released. Scores in progress stay with teachers until release. */
@@ -85,7 +85,7 @@ function StudentResults() {
 
           <div className="grid gap-3 sm:grid-cols-3">
             {[
-              ['Average', r.average == null ? '–' : `${num(r.average, 2)}%`],
+              ['Average', r.average == null ? '–' : `${avg(r.average)}%`],
               ...(r.showPositions ? [['Position', r.position ? `${pos(r.position, r.positionShared)} of ${r.classSize}` : '–']] : []),
               ['Class', r.className],
             ].map(([label, value]) => (
@@ -127,7 +127,7 @@ function StudentResults() {
                       <span className="font-semibold">{s.grade ?? '–'}</span> <span className={cn('text-xs', muted)}>{s.remark}</span>
                     </td>
                     {r.showPositions && <td className="px-2 py-2 text-center tabular-nums">{pos(s.position, s.positionShared)}</td>}
-                    <td className={cn('px-2 py-2 text-center tabular-nums', muted)}>{num(s.classAverage)}</td>
+                    <td className={cn('px-2 py-2 text-center tabular-nums', muted)}>{stat(s.classAverage)}</td>
                   </tr>
                 ))}
               </tbody>

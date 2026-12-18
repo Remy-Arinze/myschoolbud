@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { FileText, Inbox, Search, Wallet } from 'lucide-react';
+import { FileText, Inbox, Search, Wallet, AlertTriangle } from 'lucide-react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { PermissionGate } from '@/components/permissions/PermissionGate';
 import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
@@ -30,7 +30,8 @@ function PaymentsContent() {
   const router = useRouter();
   const tab = params.get('tab') === 'review' ? 'review' : 'all';
   const [recording, setRecording] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // A notification can open one payment straight away (?payment=<id>)
+  const [openId, setOpenId] = useState<string | null>(() => params.get('payment'));
   const { data: pendingData } = useGetBursaryPaymentsQuery({ status: 'PENDING', pageSize: 50 });
   const pendingCount = pendingData?.data?.pendingCount ?? 0;
 
@@ -192,6 +193,16 @@ function ReviewQueue({ items, loading, onOpen }: { items: Array<import('@/lib/st
               {p.channelLabel}
               {p.reference && ` · ${p.reference}`} · paid {formatDate(p.paidAt, { day: 'numeric', month: 'short' })} · sent {relativeDays(p.createdAt)}
             </p>
+            {p.twoPersonCheck && (
+              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800" style={{ fontSize: 'var(--text-tiny)' }}>
+                {p.firstCheck ? `Checked by ${p.firstCheck.name} · needs a second person` : 'Needs two people'}
+              </span>
+            )}
+            {p.possibleDuplicate && (
+              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800" style={{ fontSize: 'var(--text-tiny)' }}>
+                <AlertTriangle className="h-3 w-3" /> Possible duplicate
+              </span>
+            )}
             <span className="mt-auto text-[var(--agora-blue)] opacity-0 transition group-hover:opacity-100" style={{ fontSize: 'var(--text-small)' }}>Review →</span>
           </div>
         </motion.button>

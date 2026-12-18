@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { useSelector } from 'react-redux';
+import { RootState } from '@/lib/store/store';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ExternalLink, FileText, Receipt as ReceiptIcon, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, FileText, Receipt as ReceiptIcon, RotateCcw, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
 import { TransitionLink } from '@/components/ui/PageTransition';
@@ -51,6 +53,7 @@ function PaymentBody({ id, onClose }: { id: string; onClose: () => void }) {
   const [mode, setMode] = useState<null | 'reject' | 'reverse'>(null);
   const [reason, setReason] = useState('');
   const [invoiceId, setInvoiceId] = useState('');
+  const me = useSelector((s: RootState) => s.auth.user?.id);
   const p = data?.data;
 
   if (isLoading || !p) return <div className="m-5 h-64 animate-pulse rounded-xl bg-[var(--light-card)]" />;
@@ -131,6 +134,33 @@ function PaymentBody({ id, onClose }: { id: string; onClose: () => void }) {
       {p.status === 'PENDING' && (
         <PermissionGate resource={PermissionResource.BURSARY} type={PermissionType.WRITE}>
           <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+            {p.possibleDuplicate && (
+              <div className="flex gap-2 rounded-lg border border-amber-300 bg-amber-100/70 p-3 text-amber-900" style={{ fontSize: 'var(--text-small)' }}>
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>
+                  <span className="font-semibold">This may be a payment you already have.</span>{' '}
+                  {p.possibleDuplicate.reason === 'SAME_REFERENCE'
+                    ? `Another payment has the same reference${p.possibleDuplicate.reference ? ` (${p.possibleDuplicate.reference})` : ''}`
+                    : 'This student has another payment of the same amount within a day of this one'}
+                  : {naira(p.possibleDuplicate.amount)} paid {formatDate(p.possibleDuplicate.paidAt, { day: 'numeric', month: 'short' })},{' '}
+                  {p.possibleDuplicate.status === 'PENDING'
+                    ? 'also waiting for review'
+                    : p.possibleDuplicate.receiptNumber
+                      ? `already confirmed on receipt ${p.possibleDuplicate.receiptNumber}`
+                      : 'already confirmed'}
+                  . Check your bank statement before confirming.
+                </p>
+              </div>
+            )}
+            {p.twoPersonCheck && (
+              <p className="rounded-lg bg-white/70 px-3 py-2 text-[var(--light-text-secondary)]" style={{ fontSize: 'var(--text-small)' }}>
+                {p.firstCheck
+                  ? p.firstCheck.userId === me
+                    ? 'You did the first check. A different person needs to confirm it before the receipt goes out.'
+                    : `${p.firstCheck.name} checked this on ${formatDate(p.firstCheck.at, { day: 'numeric', month: 'short' })}. You're the second check.`
+                  : 'Your school asks two different people to confirm this proof. You can do the first check.'}
+              </p>
+            )}
             <p className="font-medium" style={{ fontSize: 'var(--text-small)' }}>Did this money reach the school account?</p>
             {p.openInvoices.length > 1 && (
               <select className={inputCls} value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
@@ -169,9 +199,24 @@ function PaymentBody({ id, onClose }: { id: string; onClose: () => void }) {
                   <Button size="sm" variant="outline" onClick={() => setMode('reject')}>
                     <X className="mr-1 h-4 w-4" /> Not received
                   </Button>
-                  <Button size="sm" variant="primary" isLoading={confirming} onClick={() => run(() => confirm({ id: p.id, invoiceId: invoiceId || undefined }).unwrap(), 'Confirmed — receipt issued')}>
-                    <Check className="mr-1 h-4 w-4" /> Confirm & issue receipt
-                  </Button>
+                  {p.twoPersonCheck && p.firstCheck?.userId === me ? (
+                    <Button size="sm" variant="primary" disabled title="A different person has to confirm it">
+                      <Check className="mr-1 h-4 w-4" /> Waiting for a second person
+                    </Button>
+                  ) : p.twoPersonCheck && !p.firstCheck ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      isLoading={confirming}
+                      onClick={() => run(() => confirm({ id: p.id, invoiceId: invoiceId || undefined }).unwrap(), 'Checked. Someone else now confirms it and the receipt goes out.')}
+                    >
+                      <Check className="mr-1 h-4 w-4" /> Mark as checked (1 of 2)
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="primary" isLoading={confirming} onClick={() => run(() => confirm({ id: p.id, invoiceId: invoiceId || undefined }).unwrap(), 'Confirmed — receipt issued')}>
+                      <Check className="mr-1 h-4 w-4" /> {p.firstCheck ? 'Confirm (2 of 2) & issue receipt' : 'Confirm & issue receipt'}
+                    </Button>
+                  )}
                 </>
               )}
             </div>

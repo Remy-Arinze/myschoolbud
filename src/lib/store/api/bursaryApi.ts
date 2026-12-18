@@ -373,6 +373,10 @@ export interface InvoiceDetail {
     isOptional: boolean;
     accepted: boolean;
     clearanceRelevant: boolean;
+    /** The Schoolbud line (families cover Schoolbud inside their fees) */
+    isSchoolbudLine?: boolean;
+    /** The Bud line: paying it switches Bud on for the student */
+    isBudLine?: boolean;
   }>;
   adjustments: Array<{
     id: string;
@@ -412,6 +416,22 @@ export interface PaymentRow {
   createdAt: string;
   student: StudentRef;
   receipt: { id: string; number: string; voided: boolean } | null;
+  /** On proofs waiting for review: another payment that looks like the same money. */
+  possibleDuplicate?: DuplicateHint | null;
+  /** Waiting proofs: whether two different people must confirm it */
+  twoPersonCheck?: boolean;
+  /** Waiting proofs: who did the first check, if anyone */
+  firstCheck?: { userId: string; name: string; at: string } | null;
+}
+
+export interface DuplicateHint {
+  id: string;
+  reason: 'SAME_REFERENCE' | 'SAME_AMOUNT_AND_DAY';
+  amount: number;
+  paidAt: string;
+  status: PaymentStatus;
+  reference: string | null;
+  receiptNumber: string | null;
 }
 
 export interface PaymentDetail extends PaymentRow {
@@ -519,6 +539,12 @@ export interface BursarySettings {
   remindersEnabled: boolean;
   emailFeeNotices: boolean;
   emailGuardians: boolean;
+  /** Payment proofs need two different people to confirm them */
+  proofTwoPersonCheck: boolean;
+  /** Only proofs of at least this amount need the second person; null = every proof */
+  proofTwoPersonMinAmount: number | null;
+  /** How many people can confirm payments (the two-person check needs at least two) */
+  confirmers: number;
   onlinePayments: { status: string; bankName: string | null; accountLast4: string | null };
 }
 
@@ -535,6 +561,8 @@ export interface FeeReminderRule {
 }
 
 export interface FeeReminders {
+  /** false on Free: the standard reminders, which can't be changed (custom rules are Core and Pro) */
+  editable?: boolean;
   enabled: boolean;
   emailFeeNotices: boolean;
   emailGuardians: boolean;
@@ -597,11 +625,12 @@ export type { OnlineFeeRule } from '@/components/bursary/onlineCharge';
 import type { OnlineFeeRule } from '@/components/bursary/onlineCharge';
 
 export interface BursaryAccess {
-  /** FULL on Pro and up; COLLECTING on Free after using Bursary; LOCKED on Free otherwise. */
-  mode: 'FULL' | 'COLLECTING' | 'LOCKED';
+  /** FULL on Core and up; BASIC on Free (everything but the paid extras). */
+  mode: 'FULL' | 'BASIC';
   tier: string;
-  stillOwed: { amount: number; bills: number } | null;
-  upgradeTo: { name: string; monthly: number; yearly: number } | null;
+  /** The school is still being reviewed: Bursary waits for verification whatever the plan. */
+  underReview?: boolean;
+  upgradeTo: { name: string } | null;
 }
 
 export interface OnlineAccount {
@@ -963,10 +992,24 @@ export const bursaryApi = api.injectEndpoints({
     getBursarySettings: b.query<Res<BursarySettings>, void>({ query: () => `${B}/settings`, providesTags: ['BursarySettings'] }),
     updateBursarySettings: b.mutation<
       Res<BursarySettings>,
-      Partial<Pick<BursarySettings, 'feeVisibleToStudents' | 'transferClearanceMode' | 'receiptFooter' | 'remindersEnabled' | 'emailFeeNotices' | 'emailGuardians'>>
+      Partial<Pick<BursarySettings, 'feeVisibleToStudents' | 'transferClearanceMode' | 'receiptFooter' | 'remindersEnabled' | 'emailFeeNotices' | 'emailGuardians' | 'proofTwoPersonCheck' | 'proofTwoPersonMinAmount'>>
     >({
       query: (body) => ({ url: `${B}/settings`, method: 'PATCH', body }),
       invalidatesTags: ['BursarySettings', 'FeeReminder'],
+    }),
+
+    // ---- Schoolbud line (families cover the Schoolbud cost inside one fee plan)
+    getSchoolbudLine: b.query<Res<SchoolbudLineSettings>, void>({ query: () => `${B}/schoolbud-line`, providesTags: ['BursarySettings'] }),
+    updateSchoolbudLine: b.mutation<Res<SchoolbudLineSettings>, { on?: boolean; label?: string; pocketId?: string | null }>({
+      query: (body) => ({ url: `${B}/schoolbud-line`, method: 'PATCH', body }),
+      invalidatesTags: ['BursarySettings', 'FeeItem'],
+    }),
+
+    // ---- Bud for the whole school (the school pays, or families pay through a fee plan)
+    getBudBundle: b.query<Res<BudBundleSettings>, void>({ query: () => `${B}/bud-bundle`, providesTags: ['BursarySettings'] }),
+    updateBudBundle: b.mutation<Res<BudBundleSettings>, { mode?: BudBundleMode; label?: string; pocketId?: string | null }>({
+      query: (body) => ({ url: `${B}/bud-bundle`, method: 'PATCH', body }),
+      invalidatesTags: ['BursarySettings', 'FeeItem'],
     }),
 
     // ---- online payments (school payout account)
@@ -1037,6 +1080,10 @@ export const bursaryApi = api.injectEndpoints({
 });
 
 export const {
+  useGetSchoolbudLineQuery,
+  useUpdateSchoolbudLineMutation,
+  useGetBudBundleQuery,
+  useUpdateBudBundleMutation,
   useGetBursaryOverviewQuery,
   useGetBursaryOptionsQuery,
   useSearchBursaryStudentsQuery,
@@ -1140,4 +1187,36 @@ async function mergeOnlineAccount(dispatch: (a: unknown) => unknown, queryFulfil
   } catch {
     // The mutation's own error handling shows the problem.
   }
+}
+
+export interface SchoolbudLineSettings {
+  on: boolean;
+  label: string;
+  pocketId: string | null;
+  suggestedPocketId: string | null;
+  pockets: Array<{ id: string; name: string }>;
+  /** Schoolbud's price per student per term on the school's plan; null on Free */
+  ourRate: number | null;
+  /** What families see on the bill per term: always our price */
+  amount: number | null;
+  available: boolean;
+  /** Online line payments go to Schoolbud in the split (off until Paystack confirms) */
+  splitLive: boolean;
+}
+
+export type BudBundleMode = 'OFF' | 'SCHOOL' | 'FEES';
+
+export interface BudBundleSettings {
+  mode: BudBundleMode;
+  pocketId: string | null;
+  label: string;
+  pockets: Array<{ id: string; name: string }>;
+  /** Per student per term; null when not priced in the school's country */
+  rate: number | null;
+  /** One student's own termly Bud plan, for comparison */
+  individualRate: number | null;
+  students: number;
+  studentsWithBud: number;
+  /** Needs a Core or Pro plan billed per term */
+  canBuy: boolean;
 }

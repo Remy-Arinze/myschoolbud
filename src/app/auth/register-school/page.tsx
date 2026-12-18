@@ -123,9 +123,12 @@ export default function RegisterSchoolPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                         </svg>
                     </div>
-                    <h2 className="text-2xl font-bold text-[var(--light-text-primary)] dark:text-[var(--dark-text-primary)] mb-2">Registration Submitted</h2>
-                    <p className="text-[var(--light-text-secondary)] dark:text-[var(--dark-text-secondary)] mb-6">
-                        Thank you for registering your school on Schoolbud. Your application is currently under review by our administration team. You will be notified via email once your account has been verified.
+                    <h2 className="text-2xl font-bold text-[var(--light-text-primary)] dark:text-[var(--dark-text-primary)] mb-2">Check your email</h2>
+                    <p className="text-[var(--light-text-secondary)] dark:text-[var(--dark-text-secondary)] mb-4">
+                        Your school is registered. We&apos;ve emailed you a link to set your password, so you can start setting up straight away while our team reviews your school.
+                    </p>
+                    <p className="text-sm text-[var(--light-text-secondary)] dark:text-[var(--dark-text-secondary)] mb-6">
+                        Your public page, admissions, Bursary, bulk imports and transfers open once you&apos;re verified. We&apos;ll email you when that happens.
                     </p>
                     <Link href="/auth/login" className="text-agora-blue hover:underline transition-colors">
                         Return to Login

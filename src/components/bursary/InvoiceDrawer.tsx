@@ -102,7 +102,7 @@ function InvoiceBody({ id }: { id: string }) {
       )}
 
       <AnimatePresence initial={false}>
-        {panel === 'adjust' && <AdjustForm key="adj" invoiceId={inv.id} balance={inv.balance} onDone={() => setPanel(null)} />}
+        {panel === 'adjust' && <AdjustForm key="adj" invoiceId={inv.id} balance={inv.balance} schoolbudLine={inv.lines.find((l) => l.isSchoolbudLine)?.description} onDone={() => setPanel(null)} />}
         {panel === 'void' && <VoidForm key="void" invoiceId={inv.id} onDone={() => setPanel(null)} />}
       </AnimatePresence>
 
@@ -228,7 +228,7 @@ const slide = {
   transition: { duration: 0.25, ease: [0.22, 1, 0.36, 1] },
 };
 
-function AdjustForm({ invoiceId, balance, onDone }: { invoiceId: string; balance: number; onDone: () => void }) {
+function AdjustForm({ invoiceId, balance, onDone, schoolbudLine }: { invoiceId: string; balance: number; onDone: () => void; schoolbudLine?: string }) {
   const [type, setType] = useState<AdjustmentType>('DISCOUNT');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -284,6 +284,11 @@ function AdjustForm({ invoiceId, balance, onDone }: { invoiceId: string; balance
           </div>
         )}
         {tooBig && <p className="text-rose-600" style={{ fontSize: 'var(--text-tiny)' }}>Cannot be more than the balance ({naira(balance)}).</p>}
+        {schoolbudLine && reduces && n > 0 && (
+          <p className="rounded-lg bg-slate-50 p-2 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>
+            This bill has the Schoolbud line ({schoolbudLine}). If this covers it, Schoolbud still bills the school for this student.
+          </p>
+        )}
         <div className="flex items-center justify-between gap-2">
           <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-tiny)' }}>Someone else with Bursary full control must approve it.</p>
           <Button
