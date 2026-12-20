@@ -13,6 +13,8 @@ function BudCallbackContent() {
   const params = useSearchParams();
   const router = useRouter();
   const reference = params.get('reference') || params.get('trxref') || '';
+  // Boost checkouts use their own reference prefix (payments.service initializeBudBoost)
+  const isBoost = reference.startsWith('agora_bud_boost_');
   const { data, isSuccess, isError } = useVerifyBudPaymentQuery(reference, { skip: !reference });
   const status = (data?.data || data)?.status as string | undefined;
   const paid = isSuccess && status === 'SUCCESS';
@@ -43,7 +45,7 @@ function BudCallbackContent() {
                     Confirming payment
                   </h1>
                   <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                    Hang on while Paystack confirms your Bud plan.
+                    Hang on while Paystack confirms your {isBoost ? 'Bud boost' : 'Bud plan'}.
                   </p>
                 </div>
               </>
@@ -53,10 +55,10 @@ function BudCallbackContent() {
                 <CheckCircle2 className="mx-auto h-16 w-16 text-amber-500" />
                 <div className="space-y-2">
                   <h1 className="text-2xl font-black tracking-tight text-light-text-primary dark:text-dark-text-primary">
-                    You&apos;re in
+                    {isBoost ? 'Boost added' : <>You&apos;re in</>}
                   </h1>
                   <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                    Chat is unlocked. Taking you back to Bud in {seconds}s.
+                    {isBoost ? 'Extra Bud time for when you reach a limit, until your plan ends.' : 'Chat is unlocked.'} Taking you back to Bud in {seconds}s.
                   </p>
                 </div>
                 <Link href="/dashboard/student/bud" className="block">
@@ -75,7 +77,7 @@ function BudCallbackContent() {
                   </h1>
                   <p className="text-light-text-secondary dark:text-dark-text-secondary">
                     {reference
-                      ? 'We could not verify that payment. Your cards still work.'
+                      ? `We could not verify that payment. ${isBoost ? 'Your plan still works as before.' : 'Your cards still work.'}`
                       : 'This return link is missing a payment reference.'}
                   </p>
                 </div>

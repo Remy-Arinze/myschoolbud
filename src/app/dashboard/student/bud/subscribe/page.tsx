@@ -62,7 +62,7 @@ export default function BudSubscribePage() {
                 Bud subscription
               </h1>
               <p className="mt-1 text-sm text-light-text-secondary dark:text-dark-text-secondary">
-                Paid by you, or a parent email on your account. Separate from school fees. Reviews still work without this.
+                Paid by you, or a parent email on your account. If your school adds Bud to your fees, you get it once that is paid. Reviews still work without this.
               </p>
             </div>
             <BudUsageMeters usage={usage} />
