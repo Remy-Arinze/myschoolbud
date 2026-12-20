@@ -155,16 +155,9 @@ function OpenBill({ bill, hasCard }: { bill: TermBillDto; hasCard: boolean }) {
             <Row label={b.cap != null ? 'Capped at your old plan price' : b.trueUp ? 'Year rate, 15% off' : 'Discount'} value={`− ${money(bill.discount, bill.currency)}`} />
           )}
           {b.covered && !b.trueUp && <Row label="Your plan" value="Covered" hint="by your whole-year payment" />}
-          {b.bud?.school && (
-            <Row
-              label={`Bud: ${b.bud.school.students} × ${money(b.bud.school.rate, bill.currency)}`}
-              value={money(b.bud.school.amount, bill.currency)}
-              hint={b.fraction < 1 ? 'every student, for what is left of the term' : 'every student, this term'}
-            />
-          )}
           {b.bud?.collected && (
             <Row
-              label={`Bud lines families paid you: ${b.bud.collected.lines}`}
+              label={`Bud AI plan lines paid to you: ${b.bud.collected.lines}`}
               value={money(b.bud.collected.amount, bill.currency)}
               hint="paid by bank or cash, so they reached you, not Schoolbud"
             />

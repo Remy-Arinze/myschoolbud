@@ -7,6 +7,7 @@ import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Button } from '@/components/ui/Button';
 import { LoisOrb } from '@/components/ai/LoisOrb';
 import { BudPageSkeleton, BudShell, uniqueTopicLabels } from '@/components/bud/BudShell';
+import { BudUsageMeters } from '@/components/bud/BudUsageMeters';
 import { useChatWithBudMutation, useConfirmBudRenameMutation, useGetBudMeQuery } from '@/lib/store/api/budApi';
 
 type ChatMessage = {
@@ -14,6 +15,8 @@ type ChatMessage = {
   role: 'user' | 'bud';
   text: string;
   rename?: string;
+  /** A usage limit was reached: offer a boost */
+  boost?: boolean;
 };
 
 function chatIsUnlocked(sub: any) {
@@ -95,12 +98,14 @@ export default function BudHomePage() {
         ...current,
         { id: `bud-${Date.now()}`, role: 'bud', text: chatData?.reply || 'Want to try a card on that?' },
       ]);
+      refetch();
     } catch (err: any) {
-      const raw = String(err?.data?.message || '');
-      const textReply = /credit/i.test(raw)
-        ? "That's enough chat for now. Your cards are still here."
+      const limit = err?.data?.code === 'BUD_LIMIT';
+      const textReply = limit
+        ? `${String(err?.data?.message || "You've reached your Bud limit for now.")} Your cards still work.`
         : "I couldn't get that just now. Try once more.";
-      setMessages((current) => [...current, { id: `bud-err-${Date.now()}`, role: 'bud', text: textReply }]);
+      setMessages((current) => [...current, { id: `bud-err-${Date.now()}`, role: 'bud', text: textReply, boost: limit }]);
+      if (limit) refetch();
     }
   };
 
@@ -193,6 +198,8 @@ export default function BudHomePage() {
                 Streak {streak} {streak === 1 ? 'day' : 'days'} · {due} {due === 1 ? 'card' : 'cards'} due
               </p>
             </div>
+
+            {unlocked && <BudUsageMeters usage={payload?.usage} />}
 
             {!inConversation && composer}
 
@@ -291,6 +298,13 @@ export default function BudHomePage() {
                       }
                     >
                       <p>{item.text}</p>
+                      {item.boost && (
+                        <Link href="/dashboard/student/bud/subscribe#boost" className="mt-3 inline-block">
+                          <Button size="xs" bgColor="bg-amber-600 hover:bg-amber-500" textColor="text-white">
+                            Get a Bud boost
+                          </Button>
+                        </Link>
+                      )}
                       {item.rename && (
                         <div className="mt-3 flex gap-2">
                           <Button
@@ -321,7 +335,7 @@ export default function BudHomePage() {
 
             <div className="text-center">
               <Link href="/dashboard/student/bud/subscribe" className="text-sm text-amber-800 underline-offset-4 hover:underline dark:text-amber-200">
-                Subscription
+                Plan &amp; usage
               </Link>
             </div>
           </div>

@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Clock3, History, Layers, Loader2, Plus, Repeat, Rocket, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Check, CheckCircle2, Clock3, History, Layers, Loader2, Plus, Repeat, Rocket, Users, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
 import { TransitionLink } from '@/components/ui/PageTransition';
@@ -26,6 +26,7 @@ import {
   TargetScope,
   bursaryError,
   useCreatePocketMutation,
+  useGetBudBundleQuery,
   useGetBursaryOptionsQuery,
   useGetFeeAudienceQuery,
   useGetFeeSetupHintsQuery,
@@ -91,6 +92,8 @@ export function FeeSetupFlow({ existing }: { existing?: PocketDetail }) {
 
   const { data: optionsRes } = useGetBursaryOptionsQuery();
   const { data: hintsRes } = useGetFeeSetupHintsQuery();
+  const { data: budRes } = useGetBudBundleQuery();
+  const bud = budRes?.data;
   const options = optionsRes?.data;
   const lastAmounts = hintsRes?.data.lastAmounts ?? {};
   const lastFor = (n: string) => lastAmounts[n.trim().toLowerCase()];
@@ -108,6 +111,7 @@ export function FeeSetupFlow({ existing }: { existing?: PocketDetail }) {
   const [note, setNote] = useState(existing?.description ?? '');
   const [recurrence, setRecurrence] = useState<FeeRecurrence>(existing?.recurrence ?? 'PER_TERM');
   const [autoBill, setAutoBill] = useState(existing?.autoBill ?? true);
+  const [includesBud, setIncludesBud] = useState(existing?.includesBud ?? false);
   const [dueOffset, setDueOffset] = useState(existing?.dueOffsetDays ?? 14);
   const [dueDate, setDueDate] = useState(existing?.dueDate ? String(existing.dueDate).slice(0, 10) : isoDay(addDays(today(), 14)));
   const [everyone, setEveryone] = useState(existing ? existing.targets.some((t) => t.scope === 'SCHOOL') : true);
@@ -205,7 +209,10 @@ export function FeeSetupFlow({ existing }: { existing?: PocketDetail }) {
 
   // ---- money: per class level, then ranges and the expected total
   const lineAmountFor = (l: Line, levelId: string | null) => (l.rates ? (levelId ? toNumber(l.rates[levelId]) : 0) || toNumber(l.amount) : toNumber(l.amount));
-  const totalFor = (levelId: string | null) => lines.filter((l) => !l.isOptional).reduce((a, l) => a + lineAmountFor(l, levelId), 0);
+  // The Bud AI plan line rides on every bill of a per-term plan that includes it.
+  const budOn = includesBud && recurrence === 'PER_TERM';
+  const budRate = budOn ? (bud?.rate ?? 0) : 0;
+  const totalFor = (levelId: string | null) => lines.filter((l) => !l.isOptional).reduce((a, l) => a + lineAmountFor(l, levelId), 0) + budRate;
   const priced = audienceLevels.length ? audienceLevels.map((l) => totalFor(l.id)) : [totalFor(null)];
   const minEach = Math.min(...priced);
   const maxEach = Math.max(...priced);
@@ -264,6 +271,7 @@ export function FeeSetupFlow({ existing }: { existing?: PocketDetail }) {
     template: template?.id,
     recurrence,
     autoBill,
+    includesBud: budOn,
     dueOffsetDays: dueOffset,
     dueDate: recurrence === 'ONE_OFF' ? dueDate : undefined,
     targets: targetBody,
@@ -462,6 +470,8 @@ export function FeeSetupFlow({ existing }: { existing?: PocketDetail }) {
               </div>
 
               <ItemsEditor lines={lines} setLines={setLines} lastFor={lastFor} levels={audienceLevels} levelGroups={levelGroups} byClass={byClass} onDone={() => problems.length === 0 && go('review')} />
+
+              {recurrence === 'PER_TERM' && <BudOption on={budOn} onChange={setIncludesBud} rate={bud?.rate ?? null} canBuy={bud?.canBuy ?? false} />}
             </motion.div>
           )}
 
@@ -472,6 +482,7 @@ export function FeeSetupFlow({ existing }: { existing?: PocketDetail }) {
                 name={name}
                 recurrence={recurrence}
                 autoBill={autoBill}
+                budRate={budRate}
                 whoLabel={whoLabel}
                 dueLabel={dueLabel}
                 lines={lines}
@@ -1201,6 +1212,7 @@ function ReviewStage({
   name,
   recurrence,
   autoBill,
+  budRate,
   whoLabel,
   dueLabel,
   lines,
@@ -1223,6 +1235,7 @@ function ReviewStage({
   name: string;
   recurrence: FeeRecurrence;
   autoBill: boolean;
+  budRate: number;
   whoLabel: string;
   dueLabel: string;
   lines: Line[];
@@ -1298,6 +1311,14 @@ function ReviewStage({
               </button>
             </li>
           ))}
+          {budRate > 0 && (
+            <li className="flex items-center justify-between gap-3 px-5 py-3" style={{ fontSize: 'var(--text-body)' }}>
+              <span className="inline-flex items-center gap-2">
+                <Bot className="h-4 w-4 text-[var(--agora-blue)]" /> Bud AI study plan
+              </span>
+              <span className="tabular-money font-medium">{naira(budRate)}</span>
+            </li>
+          )}
         </ul>
 
         {varied && levels.length > 0 && (
@@ -1429,6 +1450,36 @@ function ChoiceChip({ on, onClick, children }: { on: boolean; onClick: () => voi
       {on && <Check className="h-3.5 w-3.5" />}
       {children}
     </motion.button>
+  );
+}
+
+/** "Include Bud AI plan for students": the Bud line on every bill of this per-term plan. */
+function BudOption({ on, onChange, rate, canBuy }: { on: boolean; onChange: (v: boolean) => void; rate: number | null; canBuy: boolean }) {
+  const available = canBuy && rate != null;
+  return (
+    <div className="mt-5 flex items-start gap-3 rounded-2xl border border-[var(--light-border)] bg-white p-4">
+      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--agora-blue)_10%,white)] text-[var(--agora-blue)]">
+        <Bot className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold" style={{ fontSize: 'var(--text-body)' }}>Include Bud AI plan for students</p>
+        <p className="mt-0.5 text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+          {available ? (
+            <>
+              {naira(rate!)} per student on each bill. Bud is the study assistant that follows your scheme of work; a student gets it once this line is paid.
+            </>
+          ) : (
+            <>
+              Comes with a Core or Pro plan.{' '}
+              <TransitionLink href="/dashboard/school/subscription" className="font-medium text-[var(--agora-blue)] hover:underline">
+                See Plan &amp; billing
+              </TransitionLink>
+            </>
+          )}
+        </p>
+      </div>
+      {available && <Switch on={on} onChange={onChange} label="Include Bud AI plan for students" />}
+    </div>
   );
 }
 

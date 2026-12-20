@@ -27,7 +27,6 @@ import { Toggle } from '@/components/bursary/StructureBuilder';
 import { FeeRemindersSection } from '@/components/bursary/FeeReminders';
 import { OnlinePaymentsPanel } from '@/components/bursary/OnlinePaymentsPanel';
 import { SchoolbudLinePanel } from '@/components/bursary/SchoolbudLinePanel';
-import { BudBundlePanel } from '@/components/bursary/BudBundlePanel';
 import { useBursaryMode } from '@/components/bursary/access';
 import { inputCls } from '@/components/bursary/RecordPaymentModal';
 
@@ -46,7 +45,6 @@ export default function BursarySettingsPage() {
         <BursaryShell title="Bursary settings" subtitle="Where fees are paid to, how families are reminded, and how fees work across the school.">
           <OnlinePaymentsPanel />
           <SchoolbudLinePanel />
-          <BudBundlePanel />
           <FeeRemindersSection />
           <section className="space-y-4">
             <div>
@@ -424,6 +422,8 @@ function Policies() {
         )}
       </Panel>
 
+      <PaymentMethods methods={s.paymentMethods} canAdmin={canAdmin} saving={saving} onSave={(paymentMethods, msg) => save({ paymentMethods }, msg)} />
+
       <Panel title="Receipts">
         <label className="block">
           <span className="mb-1.5 block font-medium" style={{ fontSize: 'var(--text-small)' }}>
@@ -452,5 +452,59 @@ function Policies() {
         </div>}
       </Panel>
     </div>
+  );
+}
+
+const PAY_METHODS: Array<{ value: string; label: string; hint: string }> = [
+  { value: 'PAYSTACK', label: 'Pay online', hint: 'Card, bank transfer or USSD through Schoolbud. Needs your payout account above.' },
+  { value: 'BANK_TRANSFER', label: 'Bank transfer', hint: 'Families pay into your account and upload proof.' },
+  { value: 'CASH', label: 'Cash at the school', hint: 'Recorded by the bursar.' },
+  { value: 'POS', label: 'POS at the school', hint: 'Recorded by the bursar.' },
+  { value: 'REMITA', label: 'Remita', hint: 'Recorded by the bursar.' },
+];
+const DEFAULT_PAY_METHODS = ['BANK_TRANSFER', 'PAYSTACK', 'CASH'];
+
+/** The ways families are told they can pay. At least one stays on. */
+function PaymentMethods({
+  methods,
+  canAdmin,
+  saving,
+  onSave,
+}: {
+  methods: unknown;
+  canAdmin: boolean;
+  saving: boolean;
+  onSave: (next: string[], msg: string) => void;
+}) {
+  const current = Array.isArray(methods) ? (methods as string[]) : DEFAULT_PAY_METHODS;
+  return (
+    <Panel title="How families can pay" description="Shown on each family's fees page." bodyClassName="p-0">
+      <ul className="divide-y divide-[var(--light-border)]">
+        {PAY_METHODS.map((m) => {
+          const on = current.includes(m.value);
+          const lastOne = on && current.filter((v) => PAY_METHODS.some((x) => x.value === v)).length === 1;
+          return (
+            <li key={m.value} className="flex items-start gap-3 px-4 py-3">
+              <Toggle
+                on={on}
+                disabled={!canAdmin || saving || lastOne}
+                onChange={(v) =>
+                  onSave(
+                    PAY_METHODS.map((x) => x.value).filter((x) => (x === m.value ? v : current.includes(x))),
+                    v ? `${m.label} is on` : `${m.label} is off`,
+                  )
+                }
+              />
+              <div>
+                <p className="font-medium" style={{ fontSize: 'var(--text-body)' }}>{m.label}</p>
+                <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+                  {lastOne ? 'Keep at least one way to pay.' : m.hint}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
   );
 }

@@ -60,10 +60,9 @@ export interface TermBillDto {
     /** Families' Schoolbud-line payments taken off this bill */
     lineCredit: number | null;
     from: TermTier | null;
-    /** Bud for the school's students (included in subtotal and amountDue) */
+    /** Bud AI plan lines the school collected itself, passed on to Schoolbud (in subtotal and amountDue) */
     bud: {
       amount: number;
-      school: { students: number; rate: number; amount: number } | null;
       collected: { lines: number; amount: number } | null;
     } | null;
   };
@@ -140,6 +139,10 @@ export const termBillingApi = apiSlice.injectEndpoints({
       query: ({ id, ...body }) => ({ url: `/term-billing/admin/bills/${id}/settle`, method: 'POST', body }),
       invalidatesTags: ['TermBilling', 'Subscription'],
     }),
+    getBudReportAdmin: builder.query<Res<BudReportDto>, void>({
+      query: () => '/term-billing/admin/bud-report',
+      providesTags: ['TermBilling'],
+    }),
     runTermBillingAdmin: builder.mutation<Res<Record<string, number>>, void>({
       query: () => ({ url: '/term-billing/admin/run', method: 'POST' }),
       invalidatesTags: ['TermBilling', 'Subscription'],
@@ -155,7 +158,17 @@ export const {
   useGetSchoolTermOverviewAdminQuery,
   useSettleTermBillAdminMutation,
   useRunTermBillingAdminMutation,
+  useGetBudReportAdminQuery,
 } = termBillingApi;
+
+/** Bud money against approximate AI cost (naira), by month and school. */
+export interface BudReportDto {
+  from: string;
+  ngnPerUsd: number;
+  months: Array<{ month: string; students: number; boosts: number; fees: number; cost: number; revenue: number; margin: number | null }>;
+  schools: Array<{ schoolId: string; name: string; feeRevenue: number; replies: number; cost: number }>;
+  total: { revenue: number; cost: number; margin: number | null };
+}
 
 export const TIER_LABEL: Record<string, string> = { FREE: 'Free', CORE: 'Core', PRO: 'Pro', PRO_PLUS: 'Pro+', CUSTOM: 'Custom' };
 export const SECTION_LABEL: Record<string, string> = { PRIMARY: 'Primary', SECONDARY: 'Secondary', TERTIARY: 'Tertiary' };

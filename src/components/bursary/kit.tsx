@@ -93,6 +93,7 @@ const TABS = [
   { href: '/dashboard/school/bursary/plans', label: 'Fee plans' },
   { href: '/dashboard/school/bursary/invoices', label: 'Invoices' },
   { href: '/dashboard/school/bursary/payments', label: 'Payments' },
+  { href: '/dashboard/school/bursary/bud', label: 'Bud AI' },
   {
     href: '/dashboard/school/bursary/insights',
     label: 'Insights',

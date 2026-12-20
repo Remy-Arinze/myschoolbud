@@ -39,7 +39,7 @@ export default function TermsOfService() {
         <LegalPageShell
             title="Terms of Service"
             icon={Shield}
-            lastUpdated="5 September 2026"
+            lastUpdated="20 December 2026"
             intro="These Terms of Service govern access to Schoolbud, including school portals, parent and student accounts, admissions, transfers, billing, and Lois (our AI tools). Please read them with our Privacy Policy."
             toc={TOC}
             otherLegalHref="/privacy"
@@ -307,10 +307,16 @@ export default function TermsOfService() {
                 </p>
                 <LegalH3>11.3 Bud (student learning companion)</LegalH3>
                 <p>
-                    Bud is an optional, student-paid add-on. It is not included in school fees or the Institution&apos;s
-                    Schoolbud subscription. A student (or a parent using the student&apos;s checkout email) may
-                    subscribe separately via Paystack. Cancelling or locking a school plan does not cancel Bud.
-                    Students can rename the companion in chat. Bud does not write formal assessments.
+                    Bud is an optional AI study plan for students. It is not part of the Institution&apos;s Schoolbud
+                    subscription. A student (or a parent using the student&apos;s checkout email) may subscribe via
+                    Paystack, or the Institution may include the Bud AI plan in a per-term fee plan, in which case
+                    Bud is switched on for each student once that line of their bill is paid. Bud payments are made
+                    to Schoolbud. A student who already paid for Bud keeps it until their plan ends and is not
+                    charged again while the Institution covers them; we do not refund the overlap. Each plan has
+                    daily, weekly and per-plan usage limits shown in the product; extra usage can be bought as a
+                    boost, which lasts until the plan ends and is not a cash balance. Cancelling or locking a school
+                    plan does not cancel a Bud plan the student paid for. Students can rename the companion. Bud
+                    helps students learn; it does not write formal assessments.
                 </p>
                 <LegalH3>11.4 Grace period and non-payment</LegalH3>
                 <p>

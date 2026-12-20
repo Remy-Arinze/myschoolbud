@@ -36,6 +36,12 @@ export const budApi = apiSlice.injectEndpoints({
     subscribeBud: builder.mutation<any, { planId: string; callbackUrl?: string }>({
       query: (body) => ({ url: '/bud/subscribe', method: 'POST', body }),
     }),
+    getBudBoost: builder.query<any, void>({
+      query: () => '/bud/boost',
+    }),
+    buyBudBoost: builder.mutation<any, { callbackUrl?: string }>({
+      query: (body) => ({ url: '/bud/boost', method: 'POST', body }),
+    }),
     verifyBudPayment: builder.query<any, string>({
       query: (reference) => `/bud/payments/verify/${reference}`,
     }),
@@ -54,4 +60,6 @@ export const {
   useRecordBudSessionMutation,
   useSubscribeBudMutation,
   useVerifyBudPaymentQuery,
+  useGetBudBoostQuery,
+  useBuyBudBoostMutation,
 } = budApi;

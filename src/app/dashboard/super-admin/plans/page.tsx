@@ -9,6 +9,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { PlanFormModal } from '@/components/modals/PlanFormModal';
 import { PlatformFeeCard } from '@/components/bursary/PlatformFeeCard';
+import { BudReportCard } from '@/components/subscriptions/BudReportCard';
 import { PlanPricingModal } from '@/components/subscriptions/PlanPricingModal';
 import { useGetAllPlansAdminQuery, useDeletePlanAdminMutation, SubscriptionPlanDto } from '@/lib/store/api/subscriptionsApi';
 import Link from 'next/link';
@@ -102,6 +103,9 @@ export default function PlansPage() {
 
                 {/* Schoolbud processing fee on online school-fee payments (ADR-025) */}
                 <PlatformFeeCard />
+
+                {/* Bud AI: revenue against AI cost (pricing plan phase 6b) */}
+                <BudReportCard />
 
                 {/* Plans List */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

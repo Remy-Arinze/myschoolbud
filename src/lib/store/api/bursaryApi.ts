@@ -106,6 +106,8 @@ export interface PocketSummary {
   recurrence: FeeRecurrence;
   status: PocketStatus;
   autoBill: boolean;
+  /** Per-term plans: every bill carries the Bud AI plan line */
+  includesBud: boolean;
   dueOffsetDays: number;
   createdAt: string;
   updatedAt: string;
@@ -146,6 +148,7 @@ export interface PocketBody {
   template?: string;
   recurrence: FeeRecurrence;
   autoBill?: boolean;
+  includesBud?: boolean;
   dueOffsetDays?: number;
   dueDate?: string;
   targets: Array<{ scope: TargetScope; scopeId?: string | null }>;
@@ -992,7 +995,7 @@ export const bursaryApi = api.injectEndpoints({
     getBursarySettings: b.query<Res<BursarySettings>, void>({ query: () => `${B}/settings`, providesTags: ['BursarySettings'] }),
     updateBursarySettings: b.mutation<
       Res<BursarySettings>,
-      Partial<Pick<BursarySettings, 'feeVisibleToStudents' | 'transferClearanceMode' | 'receiptFooter' | 'remindersEnabled' | 'emailFeeNotices' | 'emailGuardians' | 'proofTwoPersonCheck' | 'proofTwoPersonMinAmount'>>
+      Partial<Pick<BursarySettings, 'feeVisibleToStudents' | 'transferClearanceMode' | 'receiptFooter' | 'remindersEnabled' | 'emailFeeNotices' | 'emailGuardians' | 'proofTwoPersonCheck' | 'proofTwoPersonMinAmount'>> & { paymentMethods?: string[] }
     >({
       query: (body) => ({ url: `${B}/settings`, method: 'PATCH', body }),
       invalidatesTags: ['BursarySettings', 'FeeReminder'],
@@ -1005,11 +1008,11 @@ export const bursaryApi = api.injectEndpoints({
       invalidatesTags: ['BursarySettings', 'FeeItem'],
     }),
 
-    // ---- Bud for the whole school (the school pays, or families pay through a fee plan)
-    getBudBundle: b.query<Res<BudBundleSettings>, void>({ query: () => `${B}/bud-bundle`, providesTags: ['BursarySettings'] }),
-    updateBudBundle: b.mutation<Res<BudBundleSettings>, { mode?: BudBundleMode; label?: string; pocketId?: string | null }>({
-      query: (body) => ({ url: `${B}/bud-bundle`, method: 'PATCH', body }),
-      invalidatesTags: ['BursarySettings', 'FeeItem'],
+    // ---- Bud AI plan in fees (switched on per fee plan)
+    getBudBundle: b.query<Res<BudBundleSettings>, void>({ query: () => `${B}/bud-bundle`, providesTags: ['BursarySettings', { type: 'FeePocket', id: 'LIST' }] }),
+    getBudStudents: b.query<Res<BudStudentList>, string | void>({
+      query: (periodKey) => (periodKey ? `${B}/bud-students?periodKey=${encodeURIComponent(periodKey)}` : `${B}/bud-students`),
+      providesTags: ['BursarySettings', { type: 'FeePocket', id: 'LIST' }],
     }),
 
     // ---- online payments (school payout account)
@@ -1083,7 +1086,7 @@ export const {
   useGetSchoolbudLineQuery,
   useUpdateSchoolbudLineMutation,
   useGetBudBundleQuery,
-  useUpdateBudBundleMutation,
+  useGetBudStudentsQuery,
   useGetBursaryOverviewQuery,
   useGetBursaryOptionsQuery,
   useSearchBursaryStudentsQuery,
@@ -1204,19 +1207,31 @@ export interface SchoolbudLineSettings {
   splitLive: boolean;
 }
 
-export type BudBundleMode = 'OFF' | 'SCHOOL' | 'FEES';
+export interface BudStudentList {
+  periods: Array<{ key: string; label: string }>;
+  periodKey: string | null;
+  totals: { lines: number; paid: number; billedAmount: number; paidOnline: number; owedBySchool: number; passedOn: number } | null;
+  rows: Array<{
+    studentId: string;
+    name: string;
+    amount: number;
+    paid: boolean;
+    paidAt: string | null;
+    /** SCHOOLBUD: paid online, straight to Schoolbud; SCHOOL: paid to the school, passed on in its term bill */
+    paidTo: 'SCHOOLBUD' | 'SCHOOL' | 'BOTH' | null;
+    passedOn: boolean;
+    budOn: boolean;
+    usagePercent: number | null;
+  }>;
+}
 
 export interface BudBundleSettings {
-  mode: BudBundleMode;
-  pocketId: string | null;
-  label: string;
-  pockets: Array<{ id: string; name: string }>;
-  /** Per student per term; null when not priced in the school's country */
+  /** Bud line price per student per term in fees; null when not priced in the school's country */
   rate: number | null;
-  /** One student's own termly Bud plan, for comparison */
+  /** What a student pays alone for a term, for comparison */
   individualRate: number | null;
-  students: number;
-  studentsWithBud: number;
-  /** Needs a Core or Pro plan billed per term */
+  /** Adding Bud to fees needs a Core or Pro plan billed per term */
   canBuy: boolean;
+  feePlans: Array<{ id: string; name: string }>;
+  studentsWithBud: number;
 }
