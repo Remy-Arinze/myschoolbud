@@ -21,7 +21,7 @@ export default function BursaryBudPage() {
   const [periodKey, setPeriodKey] = useState<string | undefined>(undefined);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const { data: settingsRes } = useGetBudBundleQuery();
+  const { data: settingsRes, isLoading: settingsLoading } = useGetBudBundleQuery();
   const { data, isLoading } = useGetBudStudentsQuery(periodKey);
   const settings = settingsRes?.data;
   const list = data?.data;
@@ -49,7 +49,9 @@ export default function BursaryBudPage() {
             title="Fee plans that include Bud"
             description="Switch it on or off when you set up or edit a per-term fee plan."
           >
-            {feePlans.length ? (
+            {settingsLoading ? (
+              <SkeletonRows rows={1} />
+            ) : feePlans.length ? (
               <ul className="flex flex-wrap gap-2">
                 {feePlans.map((p) => (
                   <li key={p.id}>
