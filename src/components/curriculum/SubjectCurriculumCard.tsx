@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { 
-  Sparkles, 
+  BookOpen, 
   CheckCircle, 
   Clock, 
   AlertCircle,
@@ -56,7 +56,6 @@ export function SubjectCurriculumCard({
           <div className="flex flex-col items-center justify-center py-4 space-y-3">
             <div className="relative">
               <Loader2 className="h-8 w-8 text-agora-blue animate-spin" />
-              <Sparkles className="absolute -top-1 -right-1 h-3.5 w-3.5 text-agora-accent animate-pulse" />
             </div>
             <div className="text-center space-y-2">
               <p className="text-[9px] font-black text-agora-blue dark:text-blue-400 animate-pulse tracking-widest uppercase font-heading">
@@ -296,7 +295,7 @@ export function SubjectCurriculumCard({
 
       {/* Hover Background Accent */}
       <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-5 transition-opacity">
-        <Sparkles className="h-14 w-14 text-agora-blue" />
+        <BookOpen className="h-14 w-14 text-agora-blue" />
       </div>
 
       {/* Border Highlight Effect on Hover */}

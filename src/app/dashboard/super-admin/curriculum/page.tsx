@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { ImageUpload } from '@/components/ui/ImageUpload';
 import { Input } from '@/components/ui/Input';
-import { BookOpen, Plus, FileText, CheckCircle2, Layers, AlertCircle, Clock, Upload as UploadIcon, Trash2, Trash2 as Trash, HardDrive, Check, ChevronRight, Info, ExternalLink, FileJson, Terminal, Loader2, Library, XCircle, Edit2, Sparkles, Target, Users, ClipboardCheck, RotateCcw } from 'lucide-react';
+import { BookOpen, Plus, FileText, CheckCircle2, Layers, AlertCircle, Clock, Upload as UploadIcon, Trash2, Trash2 as Trash, HardDrive, Check, ChevronRight, Info, ExternalLink, FileJson, Terminal, Loader2, Library, XCircle, Edit2, Target, Users, ClipboardCheck, RotateCcw } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import {

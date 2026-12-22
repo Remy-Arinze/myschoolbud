@@ -5,7 +5,7 @@ import {
   Send, 
   Paperclip, 
   Trash2, 
-  Sparkles, 
+  BookOpenText, 
   Bot, 
   User, 
   Loader2, 
@@ -102,7 +102,7 @@ export const AgoraAssistant: React.FC<AgoraAssistantProps> = ({ schoolId }) => {
       <div className="px-6 py-4 flex items-center justify-between border-b border-light-border dark:border-white/5 bg-white/40 dark:bg-transparent backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-agora-blue dark:bg-indigo-600 flex items-center justify-center">
-            <Sparkles className="w-4 h-4 text-white" />
+            <BookOpenText className="w-4 h-4 text-white" />
           </div>
           <h2 className="text-base font-semibold tracking-tight" style={{ fontFamily: 'var(--font-heading)' }}>Docs Assistant</h2>
         </div>

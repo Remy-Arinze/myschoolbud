@@ -48,7 +48,6 @@ import {
   UserCog,
   Users,
   GraduationCap,
-  Sparkles,
   Plus,
   Trash2,
   BrainCircuit,

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { 
   CheckCircle2, 
   BookOpen, 
-  Sparkles, 
+  Info,
+  CalendarRange, 
   Star, 
   Clock, 
   ChevronRight,
@@ -665,7 +666,7 @@ export function SchemeOfWorkView({
     return (
       <div className="flex flex-col items-center justify-center py-20 bg-blue-50/30 dark:bg-blue-900/10 rounded-2xl border border-blue-100 dark:border-blue-900/30">
         <div className="relative mb-6">
-          <Sparkles className="h-12 w-12 text-blue-600 animate-pulse" />
+          <CalendarRange className="h-12 w-12 text-blue-600 animate-pulse" />
           <div className="absolute -top-1 -right-1">
             <span className="flex h-4 w-4 relative">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
@@ -714,7 +715,7 @@ export function SchemeOfWorkView({
         <CardContent className="p-8 text-white relative">
           {/* Decorative Sparks */}
           <div className="absolute top-0 right-0 p-4 opacity-20 transform rotate-12">
-            <Sparkles className="w-32 h-32" />
+            <CalendarRange className="w-32 h-32" />
           </div>
           
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -820,7 +821,7 @@ export function SchemeOfWorkView({
       {/* Footer Info */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-2 py-4 border-t border-light-border dark:border-dark-border opacity-60">
         <div className="flex items-center gap-2 text-xs text-light-text-muted dark:text-dark-text-muted">
-           <Sparkles className="w-3.5 h-3.5" />
+           <Info className="w-3.5 h-3.5" />
            <span>Dynamically generated academic delivery strategy</span>
         </div>
         <div className="flex items-center gap-4 text-xs font-medium text-light-text-muted">

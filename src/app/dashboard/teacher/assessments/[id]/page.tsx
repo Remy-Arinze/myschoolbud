@@ -23,8 +23,7 @@ import {
     Calendar,
     Award,
     ChevronRight,
-    Loader2,
-    Sparkles
+    Loader2
 } from 'lucide-react';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 import toast from 'react-hot-toast';

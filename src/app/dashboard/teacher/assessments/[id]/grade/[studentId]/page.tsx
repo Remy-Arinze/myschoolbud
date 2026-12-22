@@ -19,7 +19,7 @@ import {
     ArrowLeft,
     CheckCircle2,
     Loader2,
-    Sparkles,
+    BrainCircuit,
     MessageSquare,
     Save,
     Send,
@@ -498,7 +498,7 @@ export default function GradeAssessmentPage() {
                                                                     {loadingAI[q.id] ? (
                                                                         <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
                                                                     ) : (
-                                                                        <Sparkles className="h-4 w-4 text-amber-500" />
+                                                                        <BrainCircuit className="h-4 w-4 text-amber-500" />
                                                                     )}
                                                                     {loadingAI[q.id] ? 'Lois is evaluating...' : 'Ask Lois to evaluate'}
                                                                 </Button>
@@ -508,7 +508,7 @@ export default function GradeAssessmentPage() {
                                                                     <div className="flex items-center justify-between mb-4 relative z-10">
                                                                         <div className="flex items-center gap-2">
                                                                             <div className="bg-white dark:bg-black/50 p-1.5 rounded-lg shadow-sm border border-indigo-100 dark:border-indigo-800">
-                                                                                <Sparkles className="h-4 w-4 text-indigo-500" />
+                                                                                <BrainCircuit className="h-4 w-4 text-indigo-500" />
                                                                             </div>
                                                                             <span className="text-xs font-black uppercase tracking-widest text-indigo-800 dark:text-indigo-300">Lois's Feedback</span>
                                                                         </div>

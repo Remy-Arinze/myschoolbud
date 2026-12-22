@@ -5,7 +5,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 import {
-    Sparkles,
+    MessageSquareText,
+    Bot,
     MessageSquare,
     Shield,
     BookOpen,
@@ -304,7 +305,7 @@ export function LoisConfigPanel({ schoolId, schoolName }: LoisConfigPanelProps) 
 
                     <div className="relative flex items-start gap-4">
                         <div className="flex-shrink-0 flex items-center justify-center w-12 h-12 rounded-2xl bg-[#2490FD]/15 border border-[#2490FD]/20">
-                            <Sparkles className="h-6 w-6 text-[#2490FD]" />
+                            <Bot className="h-6 w-6 text-[#2490FD]" />
                         </div>
                         <div className="flex-1 min-w-0">
                             <h3
@@ -352,7 +353,7 @@ export function LoisConfigPanel({ schoolId, schoolName }: LoisConfigPanelProps) 
 
                 <FadeInUp staggerIndex={2}>
                     <FieldCard
-                        icon={<Sparkles className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />}
+                        icon={<MessageSquareText className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />}
                         accent="bg-purple-500"
                         title="Tone Guidance"
                         description="Describe the personality and tone Lois should adopt for this school."

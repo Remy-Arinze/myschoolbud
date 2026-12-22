@@ -7,7 +7,11 @@ import { Button } from '@/components/ui/Button';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 import {
     BrainCircuit,
-    Sparkles,
+    Lightbulb,
+    Layers,
+    CalendarDays,
+    ClipboardCheck,
+    Search,
     Code2,
     Eye,
     Save,
@@ -209,7 +213,7 @@ function LivePromptPreview() {
 
 // ── Tool card ─────────────────────────────────────────────────────────────────
 const TOOL_COLORS: Record<string, { accent: string; icon: React.ReactNode }> = {
-    search_semantic: { accent: 'border-purple-500/30 bg-purple-500/5', icon: <Sparkles className="h-4 w-4 text-purple-500" /> },
+    search_semantic: { accent: 'border-purple-500/30 bg-purple-500/5', icon: <Search className="h-4 w-4 text-purple-500" /> },
     get_school_stats: { accent: 'border-emerald-500/30 bg-emerald-500/5', icon: <BrainCircuit className="h-4 w-4 text-emerald-500" /> },
     get_academic_risk_summary: { accent: 'border-red-500/30 bg-red-500/5', icon: <AlertTriangle className="h-4 w-4 text-red-500" /> },
     list_students: { accent: 'border-blue-500/30 bg-blue-500/5', icon: <GraduationCap className="h-4 w-4 text-blue-500" /> },
@@ -221,17 +225,17 @@ const TOOL_COLORS: Record<string, { accent: string; icon: React.ReactNode }> = {
     get_timetable: { accent: 'border-amber-500/30 bg-amber-500/5', icon: <Code2 className="h-4 w-4 text-amber-500" /> },
     list_staff: { accent: 'border-slate-500/30 bg-slate-500/5', icon: <GraduationCap className="h-4 w-4 text-slate-500" /> },
     who_teaches: { accent: 'border-slate-500/30 bg-slate-500/5', icon: <GraduationCap className="h-4 w-4 text-slate-500" /> },
-    get_attendance_summary: { accent: 'border-teal-500/30 bg-teal-500/5', icon: <Sparkles className="h-4 w-4 text-teal-500" /> },
+    get_attendance_summary: { accent: 'border-teal-500/30 bg-teal-500/5', icon: <ClipboardCheck className="h-4 w-4 text-teal-500" /> },
     list_fee_debtors: { accent: 'border-emerald-500/30 bg-emerald-500/5', icon: <BrainCircuit className="h-4 w-4 text-emerald-500" /> },
     list_admissions: { accent: 'border-blue-500/30 bg-blue-500/5', icon: <GraduationCap className="h-4 w-4 text-blue-500" /> },
-    get_calendar: { accent: 'border-violet-500/30 bg-violet-500/5', icon: <Sparkles className="h-4 w-4 text-violet-500" /> },
+    get_calendar: { accent: 'border-violet-500/30 bg-violet-500/5', icon: <CalendarDays className="h-4 w-4 text-violet-500" /> },
     get_guardians: { accent: 'border-orange-500/30 bg-orange-500/5', icon: <FileText className="h-4 w-4 text-orange-500" /> },
-    list_lois_insights: { accent: 'border-violet-500/30 bg-violet-500/5', icon: <Sparkles className="h-4 w-4 text-violet-500" /> },
+    list_lois_insights: { accent: 'border-violet-500/30 bg-violet-500/5', icon: <Lightbulb className="h-4 w-4 text-violet-500" /> },
     draft_parent_message: { accent: 'border-orange-500/30 bg-orange-500/5', icon: <FileText className="h-4 w-4 text-orange-500" /> },
     grade_essay: { accent: 'border-orange-500/30 bg-orange-500/5', icon: <FileText className="h-4 w-4 text-orange-500" /> },
     generate_lesson_plan: { accent: 'border-indigo-500/30 bg-indigo-500/5', icon: <FileText className="h-4 w-4 text-indigo-500" /> },
     generate_quiz: { accent: 'border-cyan-500/30 bg-cyan-500/5', icon: <GraduationCap className="h-4 w-4 text-cyan-500" /> },
-    generate_flashcards: { accent: 'border-teal-500/30 bg-teal-500/5', icon: <Sparkles className="h-4 w-4 text-teal-500" /> },
+    generate_flashcards: { accent: 'border-teal-500/30 bg-teal-500/5', icon: <Layers className="h-4 w-4 text-teal-500" /> },
     generate_summary: { accent: 'border-violet-500/30 bg-violet-500/5', icon: <FileText className="h-4 w-4 text-violet-500" /> },
     generate_assessment: { accent: 'border-rose-500/30 bg-rose-500/5', icon: <ShieldCheck className="h-4 w-4 text-rose-500" /> },
 };
@@ -599,7 +603,7 @@ export default function LoisAdminPage() {
 
     const TABS: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
         { id: 'prompt', label: 'System Prompt', icon: <Code2 className="h-4 w-4" /> },
-        { id: 'skills', label: 'Skills', icon: <Sparkles className="h-4 w-4" /> },
+        { id: 'skills', label: 'Skills', icon: <Lightbulb className="h-4 w-4" /> },
         { id: 'tools', label: 'Tools', icon: <Wrench className="h-4 w-4" /> },
     ];
 

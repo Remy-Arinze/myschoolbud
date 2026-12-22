@@ -22,7 +22,7 @@ import {
   Loader2,
   AlertCircle,
   Award,
-  Sparkles,
+  CalendarRange,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
@@ -190,7 +190,7 @@ export default function StudentClassDetailPage() {
     {
       id: 'scheme-of-work' as TabType,
       label: 'Scheme of Work',
-      icon: <Sparkles className="h-4 w-4" />,
+      icon: <CalendarRange className="h-4 w-4" />,
       available: true,
     },
   ];

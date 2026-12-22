@@ -3,7 +3,7 @@ import { useCreateAssessmentMutation } from '@/lib/store/api/schoolAdminApi';
 import { useTeacherDashboard } from '@/hooks/useTeacherDashboard';
 import { Button } from '@/components/ui/Button';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, Plus, Sparkles } from 'lucide-react';
+import { Loader2, Plus, PenLine, Maximize2, ClipboardCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
@@ -122,7 +122,7 @@ export const SaveAssessmentEditor = ({
       <div className="p-4 flex flex-col md:flex-row gap-3 justify-between md:items-center bg-emerald-50/50 dark:bg-emerald-500/5">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 dark:bg-emerald-400/10 flex items-center justify-center shrink-0">
-             <Sparkles className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+             <ClipboardCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div>
             <h3 className="font-bold text-[#111827] dark:text-emerald-300 text-sm md:text-base">{formData.title || 'Generated Assessment'}</h3>
@@ -131,7 +131,7 @@ export const SaveAssessmentEditor = ({
         </div>
         <div className="flex gap-2 items-center">
           <Button isFlat size="sm" onClick={handleProceedToEdit} className="h-8 px-3.5 bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-700 dark:text-indigo-400 gap-1.5 rounded-lg border border-indigo-200/50 dark:border-indigo-500/15 font-bold text-[10px] uppercase tracking-wider transition-colors">
-            <Sparkles size={12} />
+            <Maximize2 size={12} />
             Edit in Full Screen
           </Button>
         </div>
@@ -213,7 +213,7 @@ export const SaveAssessmentEditor = ({
                 <Button onClick={handleProceedToEdit} className={cn(
                   "w-full md:w-auto h-12 px-10 rounded-2xl font-black transition-all shadow-xl text-white bg-indigo-600 hover:bg-indigo-700 shadow-indigo-500/20 uppercase tracking-wider text-xs"
                 )}>
-                  <Sparkles className="w-4 h-4 mr-2" />
+                  <PenLine className="w-4 h-4 mr-2" />
                   Continue to Full Editor
                 </Button>
               </div>

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  Sparkles,
+  FileCheck2,
   BookOpen,
   CheckCircle2,
   Loader2,
@@ -640,7 +640,7 @@ export function CurriculumSetupModal({
                           "h-16 w-16 rounded-xl flex items-center justify-center transition-all duration-500",
                           file ? "bg-agora-blue text-white scale-110 shadow-lg shadow-agora-blue/20" : "bg-light-surface dark:bg-dark-surface text-light-text-muted group-hover:scale-110 group-hover:text-agora-blue"
                         )}>
-                          {file ? <Sparkles className="h-8 w-8 animate-pulse" /> : <FileUp className="h-8 w-8" />}
+                          {file ? <FileCheck2 className="h-8 w-8 animate-pulse" /> : <FileUp className="h-8 w-8" />}
                         </div>
 
                         <div className="text-center">

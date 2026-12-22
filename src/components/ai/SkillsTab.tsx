@@ -5,7 +5,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 import {
-    Sparkles,
+    Lightbulb,
+    Check,
     Plus,
     Pencil,
     Trash2,
@@ -158,7 +159,7 @@ function SkillForm({ skill, onClose }: SkillFormProps) {
                 <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-light-card dark:bg-dark-surface border-b border-light-border dark:border-dark-border">
                     <div className="flex items-center gap-3">
                         <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-[var(--agora-blue)]/10">
-                            <Sparkles className="h-4 w-4 text-[var(--agora-blue)]" />
+                            <Lightbulb className="h-4 w-4 text-[var(--agora-blue)]" />
                         </div>
                         <h2 className="font-bold text-light-text-primary dark:text-dark-text-primary" style={{ fontSize: 'var(--text-card-title)', fontFamily: 'var(--font-heading)' }}>
                             {isEditing ? 'Edit Skill' : 'New Skill'}
@@ -371,7 +372,7 @@ function SkillForm({ skill, onClose }: SkillFormProps) {
                             Cancel
                         </Button>
                         <Button variant="primary" size="sm" onClick={handleSubmit} disabled={isSaving} className="min-w-[110px] gap-1.5">
-                            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                             {isEditing ? 'Save Changes' : 'Create Skill'}
                         </Button>
                     </div>
@@ -531,7 +532,7 @@ export function SkillsTab() {
             <FadeInUp staggerIndex={0}>
                 <div className="flex items-start gap-4 p-5 rounded-2xl bg-gradient-to-br from-[#2490FD]/5 via-purple-500/5 to-transparent border border-[#2490FD]/15">
                     <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-[#2490FD]/10 border border-[#2490FD]/20 flex-shrink-0">
-                        <Sparkles className="h-5 w-5 text-[#2490FD]" />
+                        <Lightbulb className="h-5 w-5 text-[#2490FD]" />
                     </div>
                     <div className="flex-1 min-w-0">
                         <p className="font-bold text-light-text-primary dark:text-dark-text-primary mb-0.5" style={{ fontSize: 'var(--text-body)' }}>
@@ -600,7 +601,7 @@ export function SkillsTab() {
                 <FadeInUp>
                     <div className="flex flex-col items-center justify-center py-16 text-center">
                         <div className="flex items-center justify-center w-16 h-16 rounded-2xl bg-light-bg dark:bg-dark-bg border border-light-border dark:border-dark-border mb-4">
-                            <Sparkles className="h-7 w-7 text-light-text-muted dark:text-dark-text-muted" />
+                            <Lightbulb className="h-7 w-7 text-light-text-muted dark:text-dark-text-muted" />
                         </div>
                         <p className="font-semibold text-light-text-primary dark:text-dark-text-primary mb-1" style={{ fontSize: 'var(--text-body)' }}>
                             {skills.length === 0 ? 'No skills yet' : 'No skills match your filters'}

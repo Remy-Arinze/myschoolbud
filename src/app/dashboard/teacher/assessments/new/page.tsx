@@ -17,7 +17,7 @@ import {
 } from '@/lib/store/api/schoolAdminApi';
 import { useTeacherDashboard } from '@/hooks/useTeacherDashboard';
 import { DatePicker } from '@/components/ui/DatePicker';
-import { ArrowLeft, Plus, Trash2, CheckCircle2, Loader2, Sparkles, Send, AlertCircle, Pencil, Check, Clock, Shield } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, CheckCircle2, Loader2, Lightbulb, Shuffle, Send, AlertCircle, Pencil, Check, Clock, Shield } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import toast from 'react-hot-toast';
 import { useSearchParams } from 'next/navigation';
@@ -600,7 +600,7 @@ export default function CreateAssessmentPage() {
                               onClick={() => setAutoDistribute(true)}
                               className="text-[9px] text-slate-400 hover:text-indigo-500 text-left transition-colors flex items-center gap-1"
                             >
-                              <Sparkles size={10} /> Re-enable Auto-distribution
+                              <Shuffle size={10} /> Re-enable Auto-distribution
                             </button>
                           )}
                         </div>
@@ -1038,7 +1038,7 @@ export default function CreateAssessmentPage() {
                 {isAiSource && (
                   <div className="pt-4 border-t border-white/10 opacity-70">
                     <div className="flex items-center gap-2 mb-2">
-                      <Sparkles className="w-4 h-4 text-amber-300" />
+                      <Lightbulb className="w-4 h-4 text-amber-300" />
                       <span className="text-xs font-medium">AI Insights Active</span>
                     </div>
                     <p className="text-[10px] italic leading-relaxed">

@@ -21,7 +21,6 @@ import {
   Plus,
   Settings,
   Library,
-  Sparkles,
 } from 'lucide-react';
 import { AutoGenerateButton } from '@/components/ui/AutoGenerateButton';
 import {
@@ -208,7 +207,7 @@ export default function DepartmentDetailPage() {
                         {isGeneratingLevels ? (
                           <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                         ) : (
-                          <Sparkles className="h-4 w-4 mr-2" />
+                          <Layers className="h-4 w-4 mr-2" />
                         )}
                         Generate Levels
                       </Button>
