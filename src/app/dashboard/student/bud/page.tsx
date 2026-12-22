@@ -2,13 +2,20 @@
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { Layers, Lightbulb, RectangleHorizontal } from 'lucide-react';
+import { Brain, History, Layers, Lightbulb, RectangleHorizontal } from 'lucide-react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Button } from '@/components/ui/Button';
 import { LoisOrb } from '@/components/ai/LoisOrb';
 import { BudPageSkeleton, BudShell, uniqueTopicLabels } from '@/components/bud/BudShell';
 import { BudUsageMeters } from '@/components/bud/BudUsageMeters';
-import { useChatWithBudMutation, useConfirmBudRenameMutation, useGetBudMeQuery } from '@/lib/store/api/budApi';
+import { BudMemoryPanel } from '@/components/bud/BudMemoryPanel';
+import {
+  useChatWithBudMutation,
+  useClearBudMessagesMutation,
+  useConfirmBudRenameMutation,
+  useGetBudMeQuery,
+  useGetBudMessagesQuery,
+} from '@/lib/store/api/budApi';
 
 type ChatMessage = {
   id: string;
@@ -32,6 +39,8 @@ export default function BudHomePage() {
   const [confirm, { isLoading: confirming }] = useConfirmBudRenameMutation();
   const [message, setMessage] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [clearChat, { isLoading: clearing }] = useClearBudMessagesMutation();
   const greeted = useRef(false);
   const seededRename = useRef(false);
   const threadEnd = useRef<HTMLDivElement>(null);
@@ -43,6 +52,16 @@ export default function BudHomePage() {
   const labels = uniqueTopicLabels(payload?.topics);
   const unlocked = chatIsUnlocked(payload?.subscription);
   const canReview = due > 0 || labels.length > 0;
+  // Chat is stored on the server, so it follows the student across devices
+  const { data: historyRes } = useGetBudMessagesQuery(undefined, { skip: !unlocked });
+  const history = historyRes?.data ?? [];
+  const lastSaid = history.length ? history[history.length - 1] : null;
+  const resume = () =>
+    setMessages(history.map((m) => ({ id: m.id, role: m.role === 'bud' ? 'bud' : 'user', text: m.content })));
+  const forgetChat = async () => {
+    await clearChat().unwrap().catch(() => undefined);
+    setMessages([]);
+  };
 
   useEffect(() => {
     if (!payload || greeted.current) return;
@@ -203,6 +222,23 @@ export default function BudHomePage() {
 
             {!inConversation && composer}
 
+            {!inConversation && lastSaid && (
+              <button
+                type="button"
+                onClick={resume}
+                className="flex w-full items-center gap-3 rounded-3xl border border-amber-100/80 bg-white/70 p-4 text-left transition hover:border-amber-300 dark:border-white/10 dark:bg-white/5"
+              >
+                <History className="h-5 w-5 shrink-0 text-amber-600" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-light-text-primary dark:text-dark-text-primary">Pick up where we left off</span>
+                  <span className="block truncate text-sm text-light-text-secondary dark:text-dark-text-secondary">
+                    {lastSaid.role === 'bud' ? `${name}: ` : 'You: '}
+                    {lastSaid.content}
+                  </span>
+                </span>
+              </button>
+            )}
+
             {!inConversation && (
               <div className="grid gap-3 sm:grid-cols-3">
                 <button
@@ -279,7 +315,15 @@ export default function BudHomePage() {
 
             {inConversation && (
               <div className="space-y-3">
-                <div className="flex justify-end">
+                <div className="flex items-center justify-end gap-4">
+                  <button
+                    type="button"
+                    disabled={clearing}
+                    onClick={() => void forgetChat()}
+                    className="text-sm text-light-text-secondary underline-offset-4 hover:underline disabled:opacity-50"
+                  >
+                    Clear chat
+                  </button>
                   <button
                     type="button"
                     onClick={() => setMessages([])}
@@ -297,7 +341,7 @@ export default function BudHomePage() {
                           : 'max-w-[85%] rounded-2xl rounded-bl-md bg-amber-50 px-4 py-3 text-sm text-light-text-primary dark:bg-white/5 dark:text-dark-text-primary'
                       }
                     >
-                      <p>{item.text}</p>
+                      <p className="whitespace-pre-line">{item.text}</p>
                       {item.boost && (
                         <Link href="/dashboard/student/bud/subscribe#boost" className="mt-3 inline-block">
                           <Button size="xs" bgColor="bg-amber-600 hover:bg-amber-500" textColor="text-white">
@@ -333,11 +377,21 @@ export default function BudHomePage() {
 
             {inConversation && composer}
 
-            <div className="text-center">
+            <div className="flex items-center justify-center gap-5">
+              {unlocked && (
+                <button
+                  type="button"
+                  onClick={() => setMemoryOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-sm text-amber-800 underline-offset-4 hover:underline dark:text-amber-200"
+                >
+                  <Brain className="h-4 w-4" /> What {name} remembers
+                </button>
+              )}
               <Link href="/dashboard/student/bud/subscribe" className="text-sm text-amber-800 underline-offset-4 hover:underline dark:text-amber-200">
                 Plan &amp; usage
               </Link>
             </div>
+            <BudMemoryPanel open={memoryOpen} onClose={() => setMemoryOpen(false)} name={name} />
           </div>
         </BudShell>
       )}

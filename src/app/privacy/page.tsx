@@ -272,6 +272,17 @@ export default function PrivacyPolicy() {
                     topics. A school&apos;s lapse or move to the Free plan does not cancel Bud. Children&apos;s use is under the
                     school/parent relationship described in section 6; Bud does not write formal assessments.
                 </p>
+                <p>
+                    To tutor a student, Bud uses that student&apos;s timetable, the lessons their class was taught,
+                    graded work that is due soon, and their recent scores. It keeps the student&apos;s chat history and
+                    a short set of study notes. The student can see, edit or delete those notes, clear the chat, or
+                    turn memory off. Bud will not give answers to graded work that is still open.
+                </p>
+                <p>
+                    If a Bud message suggests a student may be at risk of harm, Bud shows the student where to get
+                    help, and the school&apos;s safeguarding contact (the principal and owner until one is named)
+                    receives that one message. Staff never see the rest of the student&apos;s Bud chats or notes.
+                </p>
                 <LegalList>
                     <li>
                         We do not use one school&apos;s identifiable pupil work to improve another school&apos;s tenant.
@@ -337,6 +348,10 @@ export default function PrivacyPolicy() {
                         student, according to role.
                     </li>
                     <li>
+                        <strong>The school&apos;s safeguarding contact</strong> — the single Bud message that raised a
+                        safety alert (section 10), never the rest of the chat.
+                    </li>
+                    <li>
                         <strong>Another Institution</strong> — when a transfer is initiated or completed, or when a
                         student already has a live enrolment there.
                     </li>
@@ -344,7 +359,7 @@ export default function PrivacyPolicy() {
                         <strong>Paystack</strong> — billing for Schoolbud plans.
                     </li>
                     <li>
-                        <strong>OpenAI / Azure OpenAI</strong> — Lois prompts and completions.
+                        <strong>OpenAI / Azure OpenAI</strong> — Lois and Bud prompts and completions.
                     </li>
                     <li>
                         <strong>Cloudinary</strong> — images and uploaded files.
@@ -400,6 +415,10 @@ export default function PrivacyPolicy() {
                     <li>
                         <strong>AI chats and usage logs</strong> — while the school needs them for continuity and
                         billing, then in backups for a limited period.
+                    </li>
+                    <li>
+                        <strong>Bud chats and study notes</strong> — while the student uses Bud; the student can clear
+                        them at any time. Bud safety alerts are kept as a safeguarding record.
                     </li>
                     <li>
                         <strong>Payment records</strong> — as long as needed for accounting, chargebacks, and law

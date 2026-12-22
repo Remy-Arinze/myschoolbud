@@ -146,6 +146,15 @@ export const schoolSettingsApi = apiSlice.injectEndpoints({
       query: (args) => ({ url: '/school-admin/settings/ai-credits/usage', params: args && args.search ? { search: args.search } : undefined }),
       providesTags: [{ type: 'SchoolSettings' as const, id: 'ai-credits' }],
     }),
+    /** Who gets Bud safety flags (principal only) */
+    getSafeguardingLead: builder.query<ResponseDto<SafeguardingLead>, void>({
+      query: () => '/school-admin/settings/safeguarding-lead',
+      providesTags: [{ type: 'SchoolSettings' as const, id: 'safeguarding' }],
+    }),
+    setSafeguardingLead: builder.mutation<ResponseDto<SafeguardingLead>, { userId: string | null }>({
+      query: (body) => ({ url: '/school-admin/settings/safeguarding-lead', method: 'PATCH', body }),
+      invalidatesTags: [{ type: 'SchoolSettings' as const, id: 'safeguarding' }],
+    }),
     updateSettingsSection: builder.mutation<
       ResponseDto<unknown>,
       { section: SettingsSection; body: Record<string, unknown> }
@@ -226,7 +235,14 @@ export const schoolSettingsApi = apiSlice.injectEndpoints({
   }),
 });
 
+export type SafeguardingLead = {
+  lead: { userId: string; name: string; role: string } | null;
+  options: Array<{ userId: string; name: string; role: string }>;
+};
+
 export const {
+  useGetSafeguardingLeadQuery,
+  useSetSafeguardingLeadMutation,
   useGetSchoolSettingsQuery,
   useGetSettingsSectionQuery,
   useUpdateSettingsSectionMutation,

@@ -1,6 +1,12 @@
 'use client';
 
-import { useGetSchoolSettingsQuery, useGetAuditLogsQuery } from '@/lib/store/api/schoolSettingsApi';
+import {
+  useGetSchoolSettingsQuery,
+  useGetAuditLogsQuery,
+  useGetSafeguardingLeadQuery,
+  useSetSafeguardingLeadMutation,
+} from '@/lib/store/api/schoolSettingsApi';
+import toast from 'react-hot-toast';
 import { formatMinutes } from '@/components/auth/IdleSignOut';
 import {
   NumberField,
@@ -92,6 +98,8 @@ export function SecuritySettingsTab() {
         />
       </RowsPanel>
 
+      <SafeguardingPanel canEdit={canEdit} />
+
       <Panel title="Recent record access" description="The latest views and changes to student and staff records." bodyClassName="p-0">
         {audits.length ? (
           <ul className="max-h-72 divide-y divide-[var(--light-border)] overflow-y-auto">
@@ -111,6 +119,48 @@ export function SecuritySettingsTab() {
 
       <SaveBar dirty={dirty} saving={saving} onReset={reset} onSave={() => save(draft)} what="security changes" />
     </div>
+  );
+}
+
+/**
+ * Who hears when Bud spots a sign a student may be at risk (self-harm, abuse). Until a lead is
+ * named, the principal and owner get it. They see only the message that raised it.
+ */
+function SafeguardingPanel({ canEdit }: { canEdit: boolean }) {
+  const { data } = useGetSafeguardingLeadQuery();
+  const [setLead, { isLoading }] = useSetSafeguardingLeadMutation();
+  const info = data?.data;
+  if (!info) return null;
+  const change = async (userId: string) => {
+    try {
+      await setLead({ userId: userId || null }).unwrap();
+      toast.success('Safeguarding contact saved');
+    } catch (e: any) {
+      toast.error(e?.data?.message || 'Could not save that');
+    }
+  };
+  return (
+    <RowsPanel title="Student safety" description="Bud, the students' study buddy, raises an alert if a student says something that suggests they may be at risk.">
+      <SettingRow
+        label="Who gets Bud safety alerts"
+        hint={
+          info.lead
+            ? `${info.lead.name} gets an alert in the app and by email, with only the message that raised it.`
+            : 'No one named yet, so the principal and owner get them. Name your safeguarding lead or counsellor.'
+        }
+      >
+        <Select
+          ariaLabel="Who gets Bud safety alerts"
+          disabled={!canEdit || isLoading}
+          value={info.lead?.userId ?? ''}
+          onChange={(v) => void change(String(v))}
+          options={[
+            { value: '', label: 'Principal and owner' },
+            ...info.options.map((o) => ({ value: o.userId, label: `${o.name} · ${o.role}` })),
+          ]}
+        />
+      </SettingRow>
+    </RowsPanel>
   );
 }
 

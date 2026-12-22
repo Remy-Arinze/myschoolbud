@@ -1,6 +1,9 @@
 import { apiSlice } from './apiSlice';
 
-export const budApi = apiSlice.injectEndpoints({
+export type BudStoredMessage = { id: string; role: 'student' | 'bud'; content: string; createdAt: string };
+export type BudMemory = { enabled: boolean; lines: string[]; updatedAt: string | null };
+
+export const budApi = apiSlice.enhanceEndpoints({ addTagTypes: ['Bud'] }).injectEndpoints({
   endpoints: (builder) => ({
     getBudMe: builder.query<any, void>({
       query: () => '/bud/me',
@@ -19,6 +22,24 @@ export const budApi = apiSlice.injectEndpoints({
     }),
     chatWithBud: builder.mutation<any, { message: string }>({
       query: (body) => ({ url: '/bud/chat', method: 'POST', body }),
+    }),
+    /** Stored chat, oldest first */
+    getBudMessages: builder.query<{ data: BudStoredMessage[] }, void>({
+      query: () => '/bud/messages',
+      providesTags: [{ type: 'Bud' as const, id: 'MESSAGES' }],
+    }),
+    clearBudMessages: builder.mutation<any, void>({
+      query: () => ({ url: '/bud/messages', method: 'DELETE' }),
+      invalidatesTags: [{ type: 'Bud' as const, id: 'MESSAGES' }],
+    }),
+    /** "What Bud remembers about me" */
+    getBudMemory: builder.query<{ data: BudMemory }, void>({
+      query: () => '/bud/memory',
+      providesTags: [{ type: 'Bud' as const, id: 'MEMORY' }],
+    }),
+    updateBudMemory: builder.mutation<{ data: BudMemory }, { enabled?: boolean; lines?: string[] }>({
+      query: (body) => ({ url: '/bud/memory', method: 'PATCH', body }),
+      invalidatesTags: [{ type: 'Bud' as const, id: 'MEMORY' }],
     }),
     rateBudCard: builder.mutation<any, { cardId: string; rating: number }>({
       query: ({ cardId, rating }) => ({
@@ -55,6 +76,10 @@ export const {
   useConfirmBudRenameMutation,
   useHintBudRenameMutation,
   useChatWithBudMutation,
+  useGetBudMessagesQuery,
+  useClearBudMessagesMutation,
+  useGetBudMemoryQuery,
+  useUpdateBudMemoryMutation,
   useRateBudCardMutation,
   useGenerateBudDeckMutation,
   useRecordBudSessionMutation,
