@@ -39,7 +39,7 @@ export default function TermsOfService() {
         <LegalPageShell
             title="Terms of Service"
             icon={Shield}
-            lastUpdated="20 December 2026"
+            lastUpdated="22 December 2026"
             intro="These Terms of Service govern access to Schoolbud, including school portals, parent and student accounts, admissions, transfers, billing, and Lois (our AI tools). Please read them with our Privacy Policy."
             toc={TOC}
             otherLegalHref="/privacy"
@@ -300,10 +300,16 @@ export default function TermsOfService() {
                 </p>
                 <LegalH3>11.2 Payment</LegalH3>
                 <p>
-                    Paid subscriptions are charged through Paystack. The Institution authorises recurring charges where
-                    it selects a monthly or yearly plan. Amounts are typically in Nigerian Naira, plus any taxes or
-                    processor fees shown at checkout. Paystack is the payment processor; we do not store full card
-                    numbers.
+                    Paid plans are priced per student for each school term (or semester), in the currency of the
+                    Institution&apos;s country, with a minimum per term shown on the Pricing page. We count students on
+                    a set day in each term and issue one bill, due on the date it shows; the whole year may be paid
+                    upfront at the discount shown. An Institution that was on a monthly or yearly plan keeps it until
+                    the period it paid for ends, then moves to term bills, the first capped at what it paid for a
+                    term&apos;s worth before. Bills are paid through Paystack. Where the Institution saves a card, it
+                    authorises us to charge each term bill to that card on its due date; it can switch this off at any
+                    time. Amounts include any taxes or processor fees shown before payment. Paystack is the payment
+                    processor; we do not store full card numbers. Enterprise terms for school groups are agreed in
+                    writing and override this section where they differ.
                 </p>
                 <LegalH3>11.3 Bud (student learning companion)</LegalH3>
                 <p>

@@ -110,6 +110,8 @@ export default function SubscriptionPage() {
   const onTerm = term?.billingModel === 'PER_STUDENT_TERM' && term.tier !== 'FREE';
   // Term billing is offered once a plan has a per-student price for the school's country
   const termOffered = !!term && (['CORE', 'PRO'] as const).some((t) => term.estimates[t]?.pricingModel === 'PER_STUDENT_TERM');
+  // Once every self-serve plan is sold per term the monthly table has nothing left to sell
+  const allTerm = !!term && (['CORE', 'PRO'] as const).every((t) => term.estimates[t]?.pricingModel === 'PER_STUDENT_TERM');
   const openBill = term?.openBills.find((b) => !b.startsTermBilling);
 
   const isLoading = isLoadingAuth || isLoadingSub;
@@ -160,7 +162,7 @@ export default function SubscriptionPage() {
       bgClass: 'bg-blue-50 dark:bg-blue-900/20',
     },
     [SubscriptionTier.PRO_PLUS]: {
-      name: 'Pro+',
+      name: 'Enterprise',
       color: 'text-amber-600 dark:text-amber-400',
       bgClass: 'bg-amber-50 dark:bg-amber-900/20',
     },
@@ -232,7 +234,7 @@ export default function SubscriptionPage() {
                           <span className="font-semibold text-red-600 dark:text-red-400">Ended {whenLabel(subscription.endDate)}</span>
                         ) : (
                           <>
-                            {onTerm && openBill ? 'Bill due' : onTerm ? 'Paid through' : summary?.billing?.autoRenew ? 'Next charge' : 'Paid until'}{' '}
+                            {onTerm && openBill ? 'Bill due' : onTerm || term?.move ? 'Paid through' : summary?.billing?.autoRenew ? 'Next charge' : 'Paid until'}{' '}
                             <span className="font-semibold text-light-text-primary dark:text-dark-text-primary">{whenLabel(onTerm && openBill ? openBill.dueDate : subscription.endDate)}</span>
                           </>
                         )}
@@ -262,7 +264,7 @@ export default function SubscriptionPage() {
                   </div>
                   {tier !== SubscriptionTier.FREE && (
                     <div className="w-full lg:w-auto lg:max-w-md lg:text-right [&>div]:mb-0">
-                      <AutoRenewPanel billing={summary?.billing} perTerm={onTerm} compact />
+                      <AutoRenewPanel billing={summary?.billing} perTerm={onTerm || !!term?.move} compact />
                     </div>
                   )}
                 </div>
@@ -314,7 +316,7 @@ export default function SubscriptionPage() {
 
       {/* Monthly plans: only for schools not on term billing, while a plan is still sold monthly */}
       <div id="pricing-plans" />
-      {!onTerm && (
+      {!onTerm && !allTerm && (
       <FadeInUp from={{ opacity: 0, scale: 0.95 }} to={{ opacity: 1, scale: 1 }} duration={0.6} delay={0.1}>
         <div className="text-center mb-10 mt-16">
           <h2 className="font-extrabold text-light-text-primary dark:text-dark-text-primary mb-4 text-lg">

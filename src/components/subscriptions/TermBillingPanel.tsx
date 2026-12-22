@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CalendarClock, Check, CreditCard, Receipt, Users } from 'lucide-react';
+import { Building2, CalendarClock, Check, CreditCard, Receipt, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
 import { Segmented } from '@/components/ui/Segmented';
@@ -232,6 +232,7 @@ function PlanChoice({ overview, onTerm }: { overview: TermBillingOverviewDto; on
       const res = await choose({ tier }).unwrap();
       const r = res.data;
       if (r.action === 'PAY') toast.success('Your bill is ready above.');
+      else if (r.action === 'MOVES') toast.success(`You move to ${TIER_LABEL[r.tier]} on term billing on ${dateLabel(r.on)}.`);
       else if (r.action === 'SCHEDULED') toast.success(`You move to ${TIER_LABEL[tier]} when next term's bill is counted.`);
       else if (r.action === 'SWITCHED') toast.success(`You're on ${TIER_LABEL[tier]} now.`);
       else toast.success(`You stay on ${TIER_LABEL[tier]}.`);
@@ -244,9 +245,27 @@ function PlanChoice({ overview, onTerm }: { overview: TermBillingOverviewDto; on
   };
 
   const sections = sectionsLine(overview.sections);
+  const move = overview.move;
+  // The cap only matters when it is below what the plan would cost
+  const moveEstimate = move ? overview.estimates[move.tier as 'CORE' | 'PRO']?.perTerm ?? null : null;
+  const showCap = !!move && move.cap != null && (moveEstimate == null || move.cap < moveEstimate);
 
   return (
     <section className="space-y-5">
+      {move && (
+        <div className="rounded-3xl border border-blue-200 bg-blue-50/60 p-6 dark:border-blue-900/50 dark:bg-blue-950/20 md:p-8">
+          <h3 className="font-bold text-light-text-primary dark:text-dark-text-primary" style={body}>
+            Schoolbud is now billed per student, each term
+          </h3>
+          <p className="mt-1 text-light-text-secondary dark:text-dark-text-secondary" style={small}>
+            Your {TIER_LABEL[overview.tier]} plan is paid until {dateLabel(move.on)} and carries on as it is. After that you get one bill per
+            term on {TIER_LABEL[move.tier]}
+            {showCap ? `, and the first one is no more than ${money(move.cap!)}, what you pay now for a term` : ''}
+            {moveEstimate != null && !showCap ? `, about ${money(moveEstimate)} a term for your students today` : ''}. Nothing to do now; you can
+            pick the plan you move to below.
+          </p>
+        </div>
+      )}
       <div className="flex flex-col gap-3 rounded-3xl border border-light-border bg-light-card p-6 dark:border-dark-border dark:bg-dark-surface md:flex-row md:items-center md:justify-between md:p-8">
         <div className="flex items-start gap-4">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
@@ -287,18 +306,20 @@ function PlanChoice({ overview, onTerm }: { overview: TermBillingOverviewDto; on
             const pendingHere = overview.pendingTier === t;
             const pendingAway = current && !!overview.pendingTier && overview.pendingTier !== t;
             const isUp = onTerm && !current && t === 'PRO' && overview.tier === 'CORE';
+            const movesHere = !!move && move.tier === t;
             let label = `Choose ${TIER_LABEL[t]}`;
             if (monthlyOnly) label = onTerm ? 'Coming soon' : 'Sold monthly below';
+            else if (move) label = movesHere ? `Your plan from ${dateLabel(move.on)}` : `Move to ${TIER_LABEL[t]} instead`;
             else if (current) label = pendingAway ? `Stay on ${TIER_LABEL[t]}` : 'Your plan';
             else if (pendingHere) label = `Moving to ${TIER_LABEL[t]} next term`;
             else if (onTerm) label = isUp ? `Move up to ${TIER_LABEL[t]}` : `Move to ${TIER_LABEL[t]} next term`;
-            const disabled = monthlyOnly || (current && !pendingAway) || pendingHere || (hasOpenStart && !onTerm && !current);
+            const disabled = monthlyOnly || (move ? movesHere : (current && !pendingAway) || pendingHere || (hasOpenStart && !onTerm && !current));
             return (
               <div
                 key={t}
                 className={cn(
                   'flex flex-col rounded-3xl border bg-light-card p-6 dark:bg-dark-surface md:p-8',
-                  current ? 'border-blue-500 shadow-md' : 'border-light-border dark:border-dark-border',
+                  current || movesHere ? 'border-blue-500 shadow-md' : 'border-light-border dark:border-dark-border',
                 )}
               >
                 <div className="flex items-center justify-between">
@@ -338,7 +359,27 @@ function PlanChoice({ overview, onTerm }: { overview: TermBillingOverviewDto; on
           })}
         </div>
       )}
-      {overview.pendingTier && (
+      <div className="flex flex-col gap-4 rounded-3xl border border-light-border bg-light-card p-6 dark:border-dark-border dark:bg-dark-surface md:flex-row md:items-center md:justify-between md:p-8">
+        <div className="flex items-start gap-4">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+            <Building2 className="h-5 w-5" />
+          </span>
+          <div>
+            <h3 className="font-bold text-light-text-primary dark:text-dark-text-primary" style={body}>Enterprise, for school groups</h3>
+            <p className="text-light-text-secondary dark:text-dark-text-secondary" style={small}>
+              Run several schools? One deal across all of them, with a lower price per student as your group grows.
+            </p>
+          </div>
+        </div>
+        <a
+          href="mailto:sales@myschoolbud.com?subject=Enterprise%20for%20our%20school%20group"
+          className="shrink-0 rounded-xl border border-light-border px-5 py-2.5 text-center font-semibold text-light-text-primary hover:bg-light-bg dark:border-dark-border dark:text-dark-text-primary dark:hover:bg-dark-bg"
+          style={small}
+        >
+          Talk to us
+        </a>
+      </div>
+      {overview.pendingTier && !move && (
         <p className="text-center text-light-text-secondary dark:text-dark-text-secondary" style={small}>
           You keep {TIER_LABEL[overview.tier]} until next term&apos;s count, then move to {TIER_LABEL[overview.pendingTier]}.
         </p>

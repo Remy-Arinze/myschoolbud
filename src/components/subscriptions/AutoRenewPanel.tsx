@@ -89,8 +89,12 @@ export function AutoRenewPanel({ billing, perTerm, compact }: { billing?: Subscr
       </div>
       <p className="mt-2 text-light-text-secondary dark:text-dark-text-secondary" style={{ fontSize: 'var(--text-small)' }}>
         {on
-          ? `Renews automatically every ${billing?.billingYearly ? 'year' : 'month'}. We email you before each charge.`
-          : 'Auto-renew is off. Renew by hand when the plan ends.'}
+          ? perTerm
+            ? 'We pay each term bill with this card on its due date, and email you before each charge.'
+            : `Renews automatically every ${billing?.billingYearly ? 'year' : 'month'}. We email you before each charge.`
+          : perTerm
+            ? 'Auto-pay is off. Pay each term bill by hand before its due date.'
+            : 'Auto-renew is off. Renew by hand when the plan ends.'}
       </p>
       {!!billing?.autoChargeFailures && on && (
         <p className="mt-1 font-medium text-amber-700 dark:text-amber-400" style={{ fontSize: 'var(--text-small)' }}>

@@ -95,6 +95,8 @@ export interface TermBillingOverviewDto {
   students: number;
   sections: SectionCountDto[];
   estimates: { CORE: PlanEstimateDto | null; PRO: PlanEstimateDto | null; chosen: TermTier };
+  /** Still inside a monthly/yearly period paid for: the day it moves to term billing, on which plan, first bill capped at. */
+  move: { on: string; tier: TermTier; cap: number | null } | null;
   /** Families' Schoolbud-line payments waiting to come off the next bill */
   lineCredit: number;
   openBills: TermBillDto[];
@@ -103,6 +105,7 @@ export interface TermBillingOverviewDto {
 
 export type ChoosePlanResult =
   | { action: 'PAY'; bill: TermBillDto }
+  | { action: 'MOVES'; on: string; tier: TermTier }
   | { action: 'KEPT' | 'SCHEDULED' | 'SWITCHED' };
 
 type Res<T> = { success: boolean; data: T };
@@ -170,5 +173,5 @@ export interface BudReportDto {
   total: { revenue: number; cost: number; margin: number | null };
 }
 
-export const TIER_LABEL: Record<string, string> = { FREE: 'Free', CORE: 'Core', PRO: 'Pro', PRO_PLUS: 'Pro+', CUSTOM: 'Custom' };
+export const TIER_LABEL: Record<string, string> = { FREE: 'Free', CORE: 'Core', PRO: 'Pro', PRO_PLUS: 'Enterprise', CUSTOM: 'Custom' };
 export const SECTION_LABEL: Record<string, string> = { PRIMARY: 'Primary', SECONDARY: 'Secondary', TERTIARY: 'Tertiary' };

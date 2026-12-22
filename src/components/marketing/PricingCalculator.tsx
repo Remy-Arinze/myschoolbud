@@ -121,6 +121,18 @@ export function PricingCalculator() {
         ))}
       </div>
 
+      <div className="flex flex-col gap-4 rounded-2xl border border-mk-rule bg-white p-6 md:flex-row md:items-center md:justify-between md:p-7">
+        <div>
+          <h3 className="text-xl font-extrabold text-mk-ink">Enterprise, for school groups</h3>
+          <p className="mt-1 max-w-2xl text-mk-body">
+            Run several schools? One deal across all of them, priced on your group&apos;s total students, so each one pays less.
+          </p>
+        </div>
+        <Link href="/contact" className="mk-btn mk-btn-quiet shrink-0 justify-center">
+          Talk to us
+        </Link>
+      </div>
+
       <p className="text-sm text-mk-muted">
         Prices in naira, per student, per term. We count students on a set day each term, so the long holiday is free. Pay the whole
         year upfront and save {YEARLY_UPFRONT_DISCOUNT_PERCENT}%. Above 500 students, each extra student costs less.
