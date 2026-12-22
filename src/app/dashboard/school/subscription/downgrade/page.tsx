@@ -1,14 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { Search, ShieldCheck, Users } from 'lucide-react';
-import {
-  useGetDowngradePreviewQuery,
-  useDowngradeToFreeMutation,
-  type DowngradePreviewEnrollmentDto,
-} from '@/lib/store/api/subscriptionsApi';
+import { ShieldCheck } from 'lucide-react';
+import { useGetDowngradePreviewQuery, useDowngradeToFreeMutation } from '@/lib/store/api/subscriptionsApi';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { useCurrentAdminPermissions } from '@/hooks/usePermissions';
@@ -17,60 +13,21 @@ const card = 'rounded-2xl border border-light-border bg-light-card p-5 dark:bord
 const muted = 'text-light-text-secondary dark:text-dark-text-secondary';
 const strong = 'text-light-text-primary dark:text-dark-text-primary';
 
+/**
+ * The principal moves the school to Free instead of renewing. Nobody loses access: students,
+ * teachers and staff keep signing in. Only the paid extras stop, admins beyond Free's seats
+ * become view-only, and while the school is over Free's limits it can't grow or start a new term.
+ */
 export default function DowngradeToFreePage() {
   const { isPrincipal, isLoading: isLoadingAuth } = useCurrentAdminPermissions();
   const { data, isLoading, error, refetch } = useGetDowngradePreviewQuery(undefined, { skip: !isPrincipal });
   const preview = data?.data;
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [downgrade, { isLoading: submitting }] = useDowngradeToFreeMutation();
 
-  const pickExactly = preview?.pickExactly ?? 0;
-  const requiresPick = preview?.requiresStudentPick ?? false;
-  const room = pickExactly - selected.size;
-
-  // Students grouped by class, classes in name order, students by name
-  const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const byClass = new Map<string, DowngradePreviewEnrollmentDto[]>();
-    for (const e of preview?.enrollments ?? []) {
-      if (q && !e.name.toLowerCase().includes(q) && !(e.publicId ?? '').toLowerCase().includes(q)) continue;
-      const key = e.className || 'No class';
-      byClass.set(key, [...(byClass.get(key) ?? []), e]);
-    }
-    return [...byClass.entries()]
-      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-      .map(([name, list]) => ({ name, list: list.sort((a, b) => a.name.localeCompare(b.name)) }));
-  }, [preview?.enrollments, query]);
-
-  const toggle = (id: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else if (next.size < pickExactly) next.add(id);
-      return next;
-    });
-
-  const toggleClass = (list: DowngradePreviewEnrollmentDto[]) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      const allIn = list.every((e) => next.has(e.enrollmentId));
-      if (allIn) list.forEach((e) => next.delete(e.enrollmentId));
-      else {
-        for (const e of list) {
-          if (next.size >= pickExactly) break;
-          next.add(e.enrollmentId);
-        }
-      }
-      return next;
-    });
-
-  const ready = (!requiresPick || selected.size === pickExactly) && confirmed;
-
   const runDowngrade = async () => {
     try {
-      await downgrade({ keepEnrollmentIds: requiresPick ? Array.from(selected) : [] }).unwrap();
+      await downgrade({ keepEnrollmentIds: [] }).unwrap();
       toast.success('You are now on the Free plan');
       window.location.href = '/dashboard/school/subscription';
     } catch (e) {
@@ -118,141 +75,67 @@ export default function DowngradeToFreePage() {
     );
   }
 
+  const viewOnly = preview.adminsToViewOnly ?? [];
+  const over = !!preview.overFreeLimits;
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-6">
       <div>
         <h1 className={`text-xl font-semibold ${strong}`}>Move to the Free plan</h1>
         <p className={`mt-1 text-sm ${muted}`}>
-          Nothing is deleted. Anyone who can&apos;t stay active on Free gets their access back the moment you upgrade
-          again.
+          Everyone keeps signing in and nothing is deleted. Renew any time and everything comes back at once.
         </p>
       </div>
 
       <section className={card}>
         <h2 className={`font-semibold ${strong}`}>What changes</h2>
-        <ul className={`mt-3 space-y-2 text-sm ${muted}`}>
+        <ul className={`mt-3 list-disc space-y-2 pl-5 text-sm ${muted}`}>
+          <li>Lois, Insights, auto-arrange and Bursary&apos;s extras switch off. Fee collection keeps running.</li>
           <li>
-            Students: you have <span className={strong}>{preview.operationalStudentCount}</span>, Free allows{' '}
-            <span className={strong}>{preview.freeMaxStudents}</span>.{' '}
-            {requiresPick
-              ? `Choose ${pickExactly} to stay active below. The other ${preview.studentsToLockIfNoSelection} can't sign in until you upgrade.`
-              : 'Everyone stays active.'}
+            Free covers <span className={strong}>{preview.freeMaxStudents}</span> students and{' '}
+            <span className={strong}>{preview.freeMaxTeachers}</span> teachers. You have{' '}
+            <span className={strong}>{preview.operationalStudentCount}</span> students
+            {preview.teacherCount != null ? (
+              <>
+                {' '}and <span className={strong}>{preview.teacherCount}</span> teachers
+              </>
+            ) : null}
+            .{' '}
+            {over
+              ? 'Everyone stays, but you can’t add students or staff, or start a new term, until you renew.'
+              : 'Everyone fits.'}
           </li>
           <li>
-            Staff: Free allows {preview.freeMaxTeachers} teachers and {preview.freeMaxAdmins} admins.{' '}
-            {preview.staffToPause.length === 0
-              ? 'All your staff stay active.'
-              : `${preview.staffToPause.length} of your most recently added staff will be paused.`}
+            Free has <span className={strong}>{preview.freeMaxAdmins}</span> admin seats; principals and the owner always keep
+            theirs.{' '}
+            {viewOnly.length
+              ? `${viewOnly.length === 1 ? 'This admin' : 'These admins'} can still look things up but not make changes:`
+              : 'All your admins fit.'}
           </li>
-          <li>Schoolbud AI switches off. Unused credits wait for you if you upgrade again.</li>
         </ul>
-        {preview.staffToPause.length > 0 && (
-          <div className="mt-4">
-            <p className={`text-xs font-medium uppercase tracking-wide ${muted}`}>Staff who will be paused</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {preview.staffToPause.map((s) => (
-                <span
-                  key={s.id}
-                  className="rounded-full border border-light-border bg-light-bg px-2.5 py-1 text-xs dark:border-dark-border dark:bg-dark-bg"
-                >
-                  {s.name} <span className={muted}>· {s.role}</span>
-                </span>
-              ))}
-            </div>
-          </div>
+        {viewOnly.length > 0 && (
+          <ul className="mt-3 divide-y divide-light-border rounded-xl border border-light-border text-sm dark:divide-dark-border dark:border-dark-border">
+            {viewOnly.map((a) => (
+              <li key={a.id} className="flex items-center justify-between px-3 py-2">
+                <span className={strong}>{a.name || 'Admin'}</span>
+                <span className={`text-xs ${muted}`}>{a.role}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
-
-      {requiresPick && (
-        <section className={card}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className={`font-semibold ${strong}`}>Students who stay active</h2>
-            <span
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
-                room === 0
-                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
-                  : 'bg-light-bg text-light-text-secondary dark:bg-dark-bg dark:text-dark-text-secondary'
-              }`}
-            >
-              {selected.size} of {pickExactly} chosen
-            </span>
-          </div>
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-light-border px-3 py-2 dark:border-dark-border">
-            <Search className="h-4 w-4 text-light-text-muted dark:text-dark-text-muted" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name or ID"
-              className="w-full bg-transparent text-sm outline-none"
-            />
-          </div>
-          {selected.size > 0 && (
-            <button type="button" onClick={() => setSelected(new Set())} className="mt-2 text-xs font-medium text-blue-600 hover:underline">
-              Clear choices
-            </button>
-          )}
-          <div className="mt-3 max-h-[28rem] space-y-3 overflow-y-auto pr-1">
-            {groups.length === 0 && <p className={`py-6 text-center text-sm ${muted}`}>No students match.</p>}
-            {groups.map(({ name, list }) => {
-              const inClass = list.filter((e) => selected.has(e.enrollmentId)).length;
-              const all = inClass === list.length;
-              return (
-                <div key={name} className="rounded-xl border border-light-border dark:border-dark-border">
-                  <div className="flex items-center justify-between gap-3 border-b border-light-border px-3 py-2 dark:border-dark-border">
-                    <span className={`flex items-center gap-2 text-sm font-medium ${strong}`}>
-                      <Users className="h-4 w-4 text-light-text-muted dark:text-dark-text-muted" />
-                      {name}
-                      <span className={`text-xs font-normal ${muted}`}>
-                        {inClass}/{list.length}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => toggleClass(list)}
-                      disabled={!all && room === 0}
-                      className="text-xs font-medium text-blue-600 hover:underline disabled:cursor-not-allowed disabled:text-light-text-muted disabled:no-underline"
-                    >
-                      {all ? 'Remove class' : room < list.length - inClass ? `Add ${room} more` : 'Keep whole class'}
-                    </button>
-                  </div>
-                  <div className="divide-y divide-light-border dark:divide-dark-border">
-                    {list.map((e) => {
-                      const on = selected.has(e.enrollmentId);
-                      return (
-                        <label
-                          key={e.enrollmentId}
-                          className={`flex items-center gap-3 px-3 py-2 text-sm ${!on && room === 0 ? 'opacity-50' : 'cursor-pointer'}`}
-                        >
-                          <Checkbox checked={on} disabled={!on && room === 0} onCheckedChange={() => toggle(e.enrollmentId)} />
-                          <span className={`flex-1 ${strong}`}>{e.name}</span>
-                          {e.publicId && <span className={`text-xs ${muted}`}>{e.publicId}</span>}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       <section className={card}>
         <label className={`flex items-start gap-2 text-sm ${muted}`}>
           <Checkbox checked={confirmed} onCheckedChange={(v) => setConfirmed(!!v)} />
-          <span>
-            I understand that {requiresPick ? 'students not chosen and ' : ''}the paused staff above lose access until we
-            upgrade again.
-          </span>
+          <span>I understand Lois and the paid extras stop until we renew.</span>
         </label>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button disabled={!ready || submitting} onClick={runDowngrade}>
+          <Button disabled={!confirmed || submitting} onClick={runDowngrade}>
             {submitting ? 'Moving to Free…' : 'Move to Free'}
           </Button>
           <Link href="/dashboard/school/subscription#pricing-plans" className="text-sm font-medium text-blue-600 hover:underline">
             Renew instead
           </Link>
-          {requiresPick && room > 0 && <span className={`text-xs ${muted}`}>Choose {room} more student{room === 1 ? '' : 's'} first.</span>}
         </div>
       </section>
     </div>

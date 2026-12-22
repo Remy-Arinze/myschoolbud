@@ -1,5 +1,7 @@
 'use client';
 
+import { useCurrentAdminPermissions } from '@/hooks/usePermissions';
+
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
@@ -11,7 +13,6 @@ import {
   useGetAdminBillingStateQuery,
 } from '@/lib/store/api/subscriptionsApi';
 import { X } from 'lucide-react';
-import { hasPrincipalAccess } from '@/lib/constants/roles';
 
 // Pages where the blocking modal must not appear so the user can act on their subscription
 const SUBSCRIPTION_ROUTES = [
@@ -28,9 +29,9 @@ export function SchoolBillingShell() {
   const tenantId = useSelector((s: RootState) => s.auth.tenantId);
   const schoolId = tenantId;
   const pathname = usePathname();
-  const isPrincipalAdmin =
-    user?.role === 'SCHOOL_ADMIN' &&
-    hasPrincipalAccess({ accessTier: user?.adminAccessTier });
+  // The school's own record of who is principal, like the rest of the dashboard (not only the session's hint)
+  const { isPrincipal } = useCurrentAdminPermissions();
+  const isPrincipalAdmin = user?.role === 'SCHOOL_ADMIN' && isPrincipal;
 
   const onSubscriptionPage = SUBSCRIPTION_ROUTES.some((route) =>
     pathname?.startsWith(route),
@@ -77,6 +78,10 @@ export function SchoolBillingShell() {
     setGraceDismissed(true);
   };
 
+  const movesLabel = billingState?.movesToFreeAt
+    ? new Date(billingState.movesToFreeAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+    : '';
+
   const graceEndsLabel = useMemo(() => {
     if (!graceEndsAt) return '';
     const d = new Date(graceEndsAt);
@@ -95,9 +100,9 @@ export function SchoolBillingShell() {
         <div className="sticky top-0 z-[60] border-b border-amber-200 bg-amber-50 px-4 py-3 text-amber-950 dark:border-amber-800/50 dark:bg-amber-950 dark:text-amber-100">
           <div className="mx-auto flex max-w-5xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="pr-8 text-sm">
-              <span className="font-semibold">Your paid plan has ended.</span> Everything keeps working
-              {graceEndsLabel ? ` until ${graceEndsLabel}` : ' for a short while'}. Renew before then, or the dashboard
-              pauses until you renew or move to the Free plan.
+              <span className="font-semibold">Your paid plan has ended.</span> Everything keeps working, Lois included,
+              {graceEndsLabel ? ` until ${graceEndsLabel}` : ' for a short while'}. Renew before then to keep Lois and your
+              paid extras.
             </p>
             <div className="flex shrink-0 items-center gap-2">
               <Link
@@ -126,7 +131,9 @@ export function SchoolBillingShell() {
               Your paid plan has ended
             </h2>
             <p className="mt-2 text-sm text-light-text-secondary dark:text-dark-text-secondary">
-              The dashboard is paused until you choose. Nothing has been deleted.
+              Lois, Insights, auto-arrange and Bursary&apos;s extras are paused. Your staff and students can still sign in and
+              work as normal, and nothing has been deleted.
+              {movesLabel ? ` If you don't choose by ${movesLabel}, your school moves to Free by itself.` : ''}
             </p>
             <ul className="mt-4 space-y-2 text-sm text-light-text-secondary dark:text-dark-text-secondary">
               <li>
@@ -136,9 +143,9 @@ export function SchoolBillingShell() {
                 <span className="font-medium text-light-text-primary dark:text-dark-text-primary">Move to Free</span>
                 {billingState
                   ? billingState.operationalStudentCount > billingState.freeTierStudentCap
-                    ? ` — Free allows ${billingState.freeTierStudentCap} students and you have ${billingState.operationalStudentCount}. You choose who stays active; the rest can't sign in until you upgrade again.`
-                    : ` — your ${billingState.operationalStudentCount} students all fit in Free (up to ${billingState.freeTierStudentCap}).`
-                  : ' — with smaller limits on students and staff.'}
+                    ? ` — everyone keeps signing in. Free covers ${billingState.freeTierStudentCap} students and you have ${billingState.operationalStudentCount}, so new students, staff and terms wait until you renew.`
+                    : ` — your ${billingState.operationalStudentCount} students all fit in Free (up to ${billingState.freeTierStudentCap}). Lois and the paid extras stay off.`
+                  : ' — everyone keeps signing in; Lois and the paid extras stay off.'}
               </li>
             </ul>
             <div className="mt-6 flex flex-col gap-2 sm:flex-row">

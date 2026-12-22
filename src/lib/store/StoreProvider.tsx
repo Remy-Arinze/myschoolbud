@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useEffect } from 'react';
+import { setupListeners } from '@reduxjs/toolkit/query';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
 import { persistStore } from 'redux-persist';
@@ -27,6 +28,9 @@ export default function StoreProvider({
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  // Lets a query opt into refreshing when the tab regains focus (only queries that ask for it)
+  useEffect(() => (storeRef.current ? setupListeners(storeRef.current.dispatch) : undefined), []);
 
   if (!storeRef.current) {
     storeRef.current = makeStore();

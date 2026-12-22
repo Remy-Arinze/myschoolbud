@@ -125,6 +125,8 @@ export interface RuntimePolicies {
     examBlackoutEnabled: boolean;
   };
   bellScheduleTemplates: Array<{ schoolType: string; periods: unknown; isDefault: boolean }>;
+  /** Staff are signed out after this many minutes with no activity; 0 = never. */
+  sessionTimeoutMinutes?: number;
 }
 
 export interface CreateSchoolDto {

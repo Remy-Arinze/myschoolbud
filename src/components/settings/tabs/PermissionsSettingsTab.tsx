@@ -1,131 +1,116 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { SettingsSection, settingsText } from '@/components/settings/SettingsSection';
+import { Trash2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Label } from '@/components/ui/Label';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import {
-  useGetSchoolSettingsQuery,
-  useUpdateSettingsSectionMutation,
-  useCreateSettingsRoleTemplateMutation,
-  useDeleteSettingsRoleTemplateMutation,
-} from '@/lib/store/api/schoolSettingsApi';
-import { useGetStaffListQuery } from '@/lib/store/api/schoolAdminApi';
-import { PermissionGate } from '@/components/permissions/PermissionGate';
-import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
-import { Loader2, Save, Plus, Trash2 } from 'lucide-react';
+import { Segmented } from '@/components/ui/Segmented';
+import { useGetSchoolSettingsQuery } from '@/lib/store/api/schoolSettingsApi';
+import { useGetRoleTemplatesQuery, useDeleteRoleTemplateMutation } from '@/lib/store/api/schoolsApi';
+import { useGetMySchoolQuery } from '@/lib/store/api/schoolAdminApi';
+import { Panel, PanelsSkeleton, RowsPanel, SaveBar, SettingRow, text, useCanEditSettings, useDraft, useSaveSection } from '@/components/settings/kit';
 
+type Scope = 'ASSIGNED_ONLY' | 'ALL_SCHOOL';
+
+/**
+ * Who teachers can see, and the admin roles your school uses. Roles are picked, and access
+ * adjusted, when adding an admin in Staff; the old "custom roles" list and staff table are gone
+ * (the list did nothing, and Staff already shows everyone).
+ */
 export function PermissionsSettingsTab() {
-  const { data, isLoading, refetch } = useGetSchoolSettingsQuery();
-  const { data: staffData } = useGetStaffListQuery({ page: 1, limit: 100 });
-  const [updateSection, { isLoading: isSaving }] = useUpdateSettingsSectionMutation();
-  const [createTemplate] = useCreateSettingsRoleTemplateMutation();
-  const [deleteTemplate] = useDeleteSettingsRoleTemplateMutation();
-
-  const [customRoles, setCustomRoles] = useState('');
-  const [teacherScope, setTeacherScope] = useState('ASSIGNED_ONLY');
-  const [templateName, setTemplateName] = useState('');
-
+  const { data, isLoading } = useGetSchoolSettingsQuery();
+  const { data: school } = useGetMySchoolQuery();
+  const schoolId = school?.data?.id;
+  // The same list Add Staff offers: Schoolbud's built-in roles plus the school's own
+  const { data: rolesData } = useGetRoleTemplatesQuery({ schoolId: schoolId! }, { skip: !schoolId });
+  const [deleteTemplate, { isLoading: deleting }] = useDeleteRoleTemplateMutation();
   const structure = data?.data?.structureConfig;
-  const roleTemplates = data?.data?.roleTemplates ?? [];
-  const staff = staffData?.data?.items?.filter((s) => s.type === 'admin') ?? [];
+  const saved = structure ? { teacherScope: (structure.teacherScope as Scope) ?? 'ASSIGNED_ONLY' } : null;
+  const { draft, set, dirty, reset } = useDraft(saved);
+  const { save, saving } = useSaveSection('permissions', 'Permission settings saved');
+  const canEdit = useCanEditSettings();
 
-  if (isLoading) return <LoadingSpinner />;
+  if (isLoading || !draft) return <PanelsSkeleton panels={2} />;
 
-  const savePermissionsPolicy = async () => {
+  const templates = rolesData?.data ?? [];
+  const remove = async (id: string, name: string) => {
+    if (!schoolId) return;
     try {
-      await updateSection({
-        section: 'permissions',
-        body: {
-          customRoles: (customRoles || structure?.customRoles?.join(', ') || '')
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          teacherScope,
-        },
-      }).unwrap();
-      toast.success('Permission settings saved.');
-      refetch();
+      await deleteTemplate({ schoolId, templateId: id }).unwrap();
+      toast.success(`${name} removed`);
     } catch {
-      toast.error('Failed to save.');
-    }
-  };
-
-  const addTemplate = async () => {
-    if (!templateName.trim()) return;
-    try {
-      await createTemplate({ name: templateName, permissionIds: [] }).unwrap();
-      setTemplateName('');
-      refetch();
-      toast.success('Role template created — assign permissions on staff detail page.');
-    } catch {
-      toast.error('Failed to create template.');
+      toast.error('Couldn’t remove that role. Please try again.');
     }
   };
 
   return (
-    <div className="space-y-8">
-      <SettingsSection title="Role Templates" description="Pre-configured permission bundles for common admin roles.">
-        <div className="flex gap-2 mb-3">
-          <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="Registrar" />
-          <Button variant="outline" onClick={addTemplate}><Plus className="h-4 w-4" /></Button>
-        </div>
-        <ul className="space-y-1" style={settingsText.body}>
-          {roleTemplates.map((t) => (
-            <li key={t.id} className="flex justify-between border rounded px-3 py-2">
-              <span>{t.name} {t.isSystem && '(system)'}</span>
-              {!t.isSystem && (
-                <Button size="sm" variant="ghost" onClick={() => deleteTemplate(t.id).unwrap().then(() => refetch())}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </SettingsSection>
-
-      <SettingsSection title="Custom Roles Catalog">
-        <Label>Roles (comma-separated)</Label>
-        <Input
-          defaultValue={structure?.customRoles?.join(', ') ?? ''}
-          onChange={(e) => setCustomRoles(e.target.value)}
-          placeholder="registrar, bursar, hod"
-        />
-      </SettingsSection>
-
-      <SettingsSection title="Teacher Scope">
-        <select
-          className="w-full rounded-lg border px-3 py-2 bg-transparent"
-          defaultValue={structure?.teacherScope ?? 'ASSIGNED_ONLY'}
-          onChange={(e) => setTeacherScope(e.target.value)}
+    <div className="space-y-5">
+      <RowsPanel title="Teachers">
+        <SettingRow
+          label="Classes a teacher can see"
+          hint={
+            draft.teacherScope === 'ALL_SCHOOL'
+              ? 'Every class in the school shows in each teacher’s class list.'
+              : 'A teacher’s class list shows only the classes they teach or are form teacher of.'
+          }
+          stack
         >
-          <option value="ASSIGNED_ONLY">Assigned classes only</option>
-          <option value="ALL_SCHOOL">All school classes</option>
-        </select>
-      </SettingsSection>
+          <Segmented<Scope>
+            value={draft.teacherScope}
+            onChange={(teacherScope) => canEdit && set({ teacherScope })}
+            options={[
+              { value: 'ASSIGNED_ONLY', label: 'Their own classes' },
+              { value: 'ALL_SCHOOL', label: 'All classes' },
+            ]}
+          />
+        </SettingRow>
+      </RowsPanel>
 
-      <SettingsSection title="Staff Overview">
-        <div className="overflow-x-auto" style={settingsText.body}>
-          <table className="w-full border-collapse">
-            <thead><tr className="border-b"><th className="text-left p-2">Name</th><th className="text-left p-2">Role</th></tr></thead>
-            <tbody>
-              {staff.map((s) => (
-                <tr key={s.id} className="border-b"><td className="p-2">{s.firstName} {s.lastName}</td><td className="p-2">{s.role}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </SettingsSection>
+      <Panel
+        title="Admin roles"
+        description="Ready-made access for admins such as a bursar or vice principal. You pick one when adding an admin, then adjust their access if needed."
+        action={
+          canEdit && (
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/dashboard/school/staff/add">
+                <UserPlus className="mr-1.5 h-4 w-4" />
+                Add an admin
+              </Link>
+            </Button>
+          )
+        }
+        bodyClassName="p-0"
+      >
+        {templates.length ? (
+          <ul className="divide-y divide-[var(--light-border)]">
+            {templates.map((t) => (
+              <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="font-medium" style={text.body}>
+                    {t.name}
+                  </p>
+                  <p className="text-[var(--light-text-muted)]" style={text.small}>
+                    {t.description || `${t.permissions.length} permission${t.permissions.length === 1 ? '' : 's'}`}
+                    {t.holderCount ? ` · ${t.holderCount} admin${t.holderCount === 1 ? '' : 's'}` : ''}
+                    {t.isBuiltIn ? ' · Schoolbud default' : ''}
+                  </p>
+                </div>
+                {canEdit && !t.isBuiltIn && !t.holderCount && (
+                  <Button size="sm" variant="ghost" aria-label={`Remove ${t.name}`} disabled={deleting} onClick={() => remove(t.id, t.name)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-4 py-6 text-center text-[var(--light-text-muted)]" style={text.small}>
+            No admin roles yet.
+          </p>
+        )}
+      </Panel>
 
-      <PermissionGate resource={PermissionResource.SETTINGS} type={PermissionType.WRITE}>
-        <Button onClick={savePermissionsPolicy} disabled={isSaving}>
-          {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-          Save permission settings
-        </Button>
-      </PermissionGate>
+      <SaveBar dirty={dirty} saving={saving} onReset={reset} onSave={() => save(draft)} what="permission changes" />
     </div>
   );
 }

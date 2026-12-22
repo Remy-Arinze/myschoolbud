@@ -106,7 +106,7 @@ export function SchoolCalendar({ schoolId, jump }: { schoolId: string; jump?: { 
   const schoolType = currentType || undefined;
   const workingDays = useWorkingDays();
   const { hasPermission } = useCurrentAdminPermissions();
-  const canEdit = hasPermission(PermissionResource.CALENDAR, PermissionType.WRITE);
+  const canEdit = hasPermission(PermissionResource.EVENTS, PermissionType.WRITE);
   const canEditTerms = hasPermission(PermissionResource.SESSIONS, PermissionType.WRITE);
 
   const [view, setView] = usePersisted<View>('schoolbud.calendar.view', 'month', encodeView, decodeView);

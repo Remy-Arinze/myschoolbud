@@ -8,9 +8,7 @@ import {
   Users,
   ClipboardList,
   Clock,
-  UserCheck,
   Bell,
-  Wallet,
   Shield,
   Building2,
   HardDrive,
@@ -35,6 +33,9 @@ export type SchoolSettingsTab =
 const PROFILE_BASE = '/dashboard/school/settings/profile';
 
 /**
+ * Attendance is hidden while roll call is parked (dashboard plan Phase 10), and fees live in
+ * Bursary settings, so neither has a tab. Their components stay for when they come back.
+ *
  * Tab order follows admin setup priority:
  * 1. Foundation — school identity & academic calendar
  * 2. People — access control & student intake
@@ -48,9 +49,7 @@ const TABS: SectionTab<SchoolSettingsTab>[] = [
   { key: 'permissions', label: 'People & Permissions', href: `${PROFILE_BASE}?tab=permissions`, icon: <Users className="h-4 w-4" /> },
   { key: 'admissions', label: 'Admissions & Transfers', href: `${PROFILE_BASE}?tab=admissions`, icon: <ClipboardList className="h-4 w-4" />, dividerAfter: true },
   { key: 'grading', label: 'Grading & Assessment', href: `${PROFILE_BASE}?tab=grading`, icon: <GraduationCap className="h-4 w-4" /> },
-  { key: 'attendance', label: 'Attendance', href: `${PROFILE_BASE}?tab=attendance`, icon: <UserCheck className="h-4 w-4" /> },
   { key: 'timetable', label: 'Timetable', href: `${PROFILE_BASE}?tab=timetable`, icon: <Clock className="h-4 w-4" />, dividerAfter: true },
-  { key: 'finance', label: 'Finance & Fees', href: `${PROFILE_BASE}?tab=finance`, icon: <Wallet className="h-4 w-4" /> },
   { key: 'communications', label: 'Communications', href: `${PROFILE_BASE}?tab=communications`, icon: <Bell className="h-4 w-4" /> },
   { key: 'lois', label: 'Curriculum & AI', href: `${PROFILE_BASE}?tab=lois`, icon: <Bot className="h-4 w-4" />, dividerAfter: true },
   { key: 'data', label: 'Data & Backup', href: `${PROFILE_BASE}?tab=data`, icon: <HardDrive className="h-4 w-4" />, dividerAfter: false },
@@ -64,7 +63,8 @@ interface SchoolSettingsTabsProps {
 
 export function SchoolSettingsTabs({ activeTab, className }: SchoolSettingsTabsProps) {
   const { isPrincipal } = useCurrentAdminPermissions();
-  const tabs = isPrincipal ? TABS : TABS.filter((tab) => tab.key === 'finance');
+  // Settings are the principal's; everyone else is sent to Bursary settings by the page
+  const tabs = isPrincipal ? TABS : [];
 
   return (
     <SectionTabs
@@ -88,9 +88,6 @@ export function useSchoolSettingsTab(defaultTab: SchoolSettingsTab = 'school'): 
   const searchParams = useSearchParams();
   const { isPrincipal, isLoading } = useCurrentAdminPermissions();
   const tab = searchParams.get('tab');
-  if (!isPrincipal && !isLoading) {
-    return 'finance';
-  }
   if (tab && VALID_TABS.has(tab)) return tab as SchoolSettingsTab;
   if (tab && LEGACY_TAB_MAP[tab]) return LEGACY_TAB_MAP[tab];
   return defaultTab;

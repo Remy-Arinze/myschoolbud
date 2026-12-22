@@ -1,100 +1,168 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import toast from 'react-hot-toast';
-import { SettingsSection, settingsText } from '@/components/settings/SettingsSection';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Label } from '@/components/ui/Label';
-import { Checkbox } from '@/components/ui/Checkbox';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { useGetSchoolSettingsQuery, type AdmissionPolicy } from '@/lib/store/api/schoolSettingsApi';
+import { Segmented } from '@/components/ui/Segmented';
 import {
-  useGetSchoolSettingsQuery,
-  useUpdateSettingsSectionMutation,
-} from '@/lib/store/api/schoolSettingsApi';
-import { PermissionGate } from '@/components/permissions/PermissionGate';
-import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
-import { Loader2, Save } from 'lucide-react';
-import type { AdmissionPolicy } from '@/lib/store/api/schoolSettingsApi';
+  NumberField,
+  Panel,
+  PanelsSkeleton,
+  RowsPanel,
+  SaveBar,
+  SettingRow,
+  Toggle,
+  ToggleRow,
+  inputCls,
+  text,
+  useCanEditSettings,
+  useDraft,
+  useSaveSection,
+} from '@/components/settings/kit';
+import { cn } from '@/lib/utils';
+
+type Field = NonNullable<AdmissionPolicy['formFields']>[number];
+type AdmissionsDraft = {
+  applicationsOpen: boolean;
+  applicationDeadline: string | null;
+  tacExpiryDays: number;
+  transferPolicy: AdmissionPolicy['transferPolicy'];
+  formFields: Field[];
+};
+
+/** Fields every application needs, whatever the school picks. */
+const ALWAYS = new Set(['firstName', 'lastName']);
+
+const TRANSFER: Array<{ value: AdmissionPolicy['transferPolicy']; label: string; hint: string }> = [
+  { value: 'MANUAL_REVIEW', label: 'We review each one', hint: 'A student arriving with a transfer code waits for an admin to accept them.' },
+  { value: 'AUTO_ACCEPT', label: 'Accept automatically', hint: 'A valid transfer code joins the student straight away.' },
+  { value: 'DISABLED', label: 'Don’t accept', hint: 'Transfer codes from other schools can’t be used here.' },
+];
+
+/** yyyy-mm-dd in the browser's time zone, for the date picker. */
+function dayOf(iso: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export function AdmissionsSettingsTab() {
-  const { data, isLoading, refetch } = useGetSchoolSettingsQuery();
-  const [updateSection, { isLoading: isSaving }] = useUpdateSettingsSectionMutation();
-  const [policy, setPolicy] = useState<Partial<AdmissionPolicy>>({});
+  const { data, isLoading } = useGetSchoolSettingsQuery();
+  const ap = data?.data?.admissionPolicy;
+  const saved: AdmissionsDraft | null = ap
+    ? {
+        applicationsOpen: ap.applicationsOpen !== false,
+        applicationDeadline: ap.applicationDeadline ?? null,
+        tacExpiryDays: ap.tacExpiryDays ?? 30,
+        transferPolicy: ap.transferPolicy ?? 'MANUAL_REVIEW',
+        formFields: ap.formFields ?? [],
+      }
+    : null;
+  const { draft, set, dirty, reset } = useDraft(saved);
+  const { save, saving } = useSaveSection('admissions', 'Admissions settings saved');
+  const canEdit = useCanEditSettings();
 
-  useEffect(() => {
-    if (data?.data?.admissionPolicy) setPolicy(data.data.admissionPolicy);
-  }, [data]);
+  if (isLoading || !draft) return <PanelsSkeleton />;
 
-  const save = async () => {
-    try {
-      await updateSection({ section: 'admissions', body: policy as Record<string, unknown> }).unwrap();
-      toast.success('Admissions settings saved.');
-      refetch();
-    } catch {
-      toast.error('Failed to save.');
-    }
-  };
-
-  const toggleFormField = (key: string, field: 'required' | 'visible') => {
-    const fields = [...(policy.formFields ?? [])];
-    const idx = fields.findIndex((f) => f.key === key);
-    if (idx >= 0) {
-      fields[idx] = { ...fields[idx], [field]: !fields[idx][field] };
-      setPolicy((p) => ({ ...p, formFields: fields }));
-    }
-  };
-
-  if (isLoading) return <LoadingSpinner />;
-
-  const formFields = policy.formFields ?? [];
+  const deadlinePassed = !!draft.applicationDeadline && new Date(draft.applicationDeadline) < new Date();
+  const setField = (key: string, patch: Partial<Field>) =>
+    set({
+      formFields: draft.formFields.map((f) => {
+        if (f.key !== key) return f;
+        const next = { ...f, ...patch };
+        // Required means it has to be on the form; hidden can't be required
+        if (patch.required) next.visible = true;
+        if (patch.visible === false) next.required = false;
+        return next;
+      }),
+    });
+  const shown = draft.formFields.filter((f) => f.visible).length;
+  const required = draft.formFields.filter((f) => f.required).length;
+  const transfer = TRANSFER.find((t) => t.value === draft.transferPolicy) ?? TRANSFER[0];
 
   return (
-    <div className="space-y-8">
-      <SettingsSection title="Application Window">
-        <label className="flex items-center gap-2 mb-3">
-          <Checkbox checked={policy.applicationsOpen !== false} onCheckedChange={(v) => setPolicy((p) => ({ ...p, applicationsOpen: !!v }))} />
-          Applications open
-        </label>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div><Label>Application deadline</Label><Input type="datetime-local" value={policy.applicationDeadline?.slice(0, 16) ?? ''} onChange={(e) => setPolicy((p) => ({ ...p, applicationDeadline: e.target.value || null }))} /></div>
-          <div><Label>TAC expiry (days)</Label><Input type="number" value={policy.tacExpiryDays ?? 30} onChange={(e) => setPolicy((p) => ({ ...p, tacExpiryDays: Number(e.target.value) }))} /></div>
+    <div className="space-y-5">
+      <RowsPanel title="Applications" description="Families apply through your school’s admissions page.">
+        <ToggleRow
+          label="Taking applications"
+          hint={draft.applicationsOpen ? 'The form is open to anyone with your link.' : 'The form says applications are closed.'}
+          on={draft.applicationsOpen}
+          disabled={!canEdit}
+          onChange={(applicationsOpen) => set({ applicationsOpen })}
+        />
+        {draft.applicationsOpen && (
+          <SettingRow
+            label="Close applications after"
+            hint={
+              draft.applicationDeadline
+                ? deadlinePassed
+                  ? 'This date has passed, so the form is closed. Pick a later date or clear it.'
+                  : 'The form closes at the end of this day.'
+                : 'No closing date: open until you turn it off.'
+            }
+          >
+            <span className="flex items-center gap-2">
+              <input
+                type="date"
+                aria-label="Close applications after"
+                disabled={!canEdit}
+                className={cn(inputCls, 'w-44', deadlinePassed && 'border-amber-400')}
+                value={dayOf(draft.applicationDeadline)}
+                onChange={(e) => set({ applicationDeadline: e.target.value ? new Date(`${e.target.value}T23:59:59`).toISOString() : null })}
+              />
+              {draft.applicationDeadline && canEdit && (
+                <button type="button" className="text-[var(--agora-blue)] hover:underline" style={text.small} onClick={() => set({ applicationDeadline: null })}>
+                  Clear
+                </button>
+              )}
+            </span>
+          </SettingRow>
+        )}
+      </RowsPanel>
+
+      <Panel
+        title="Application form"
+        description={`${shown} of ${draft.formFields.length} questions on the form, ${required} must be answered.`}
+        bodyClassName="p-0"
+      >
+        <div className="hidden grid-cols-[1fr_5rem_5rem] gap-3 border-b border-[var(--light-border)] px-4 py-2 text-[var(--light-text-muted)] sm:grid" style={text.tiny}>
+          <span>Question</span>
+          <span className="text-center">On form</span>
+          <span className="text-center">Must answer</span>
         </div>
-      </SettingsSection>
-
-      <SettingsSection title="Transfer Policy">
-        <select className="w-full rounded-lg border px-3 py-2 bg-transparent" value={policy.transferPolicy ?? 'MANUAL_REVIEW'} onChange={(e) => setPolicy((p) => ({ ...p, transferPolicy: e.target.value as AdmissionPolicy['transferPolicy'] }))}>
-          <option value="MANUAL_REVIEW">Manual review</option>
-          <option value="AUTO_ACCEPT">Auto accept incoming</option>
-          <option value="DISABLED">Transfers disabled</option>
-        </select>
-      </SettingsSection>
-
-      <SettingsSection title="Admission Form Fields" description="Configure which fields appear on the public application form.">
-        <div className="space-y-2" style={settingsText.body}>
-          {formFields.map((f) => (
-            <div key={f.key} className="flex items-center justify-between border rounded px-3 py-2">
-              <span>{f.label}</span>
-              <div className="flex gap-4">
-                <label className="flex items-center gap-1"><Checkbox checked={f.visible} onCheckedChange={() => toggleFormField(f.key, 'visible')} /> Visible</label>
-                <label className="flex items-center gap-1"><Checkbox checked={f.required} onCheckedChange={() => toggleFormField(f.key, 'required')} /> Required</label>
-              </div>
-            </div>
-          ))}
-        </div>
-      </SettingsSection>
-
-      <SettingsSection title="Document Requirements">
-        <ul className="space-y-1" style={settingsText.body}>
-          {(policy.documentRequirements ?? []).map((d) => (
-            <li key={d.key} className="border rounded px-3 py-2">{d.label} {d.required && '(required)'}</li>
-          ))}
+        <ul className="divide-y divide-[var(--light-border)]">
+          {draft.formFields.map((f) => {
+            const fixed = ALWAYS.has(f.key);
+            return (
+              <li key={f.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-4 py-2.5 sm:grid-cols-[1fr_5rem_5rem]">
+                <span className={cn('min-w-0 truncate', !f.visible && 'text-[var(--light-text-muted)]')} style={text.body}>
+                  {f.label}
+                </span>
+                <span className="flex justify-center" title="On form">
+                  <Toggle on={f.visible} disabled={!canEdit || fixed} onChange={(visible) => setField(f.key, { visible })} />
+                </span>
+                <span className="flex justify-center" title="Must answer">
+                  <Toggle on={f.required} disabled={!canEdit || fixed} onChange={(req) => setField(f.key, { required: req })} />
+                </span>
+              </li>
+            );
+          })}
         </ul>
-      </SettingsSection>
+      </Panel>
 
-      <PermissionGate resource={PermissionResource.SETTINGS} type={PermissionType.WRITE}>
-        <Button onClick={save} disabled={isSaving}>{isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}Save admissions settings</Button>
-      </PermissionGate>
+      <RowsPanel title="Transfers in" description="When a student from another Schoolbud school moves to yours with a transfer code.">
+        <SettingRow label="New transfers" hint={transfer.hint} stack>
+          <Segmented<AdmissionPolicy['transferPolicy']>
+            value={draft.transferPolicy}
+            onChange={(transferPolicy) => canEdit && set({ transferPolicy })}
+            options={TRANSFER.map((t) => ({ value: t.value, label: t.label }))}
+          />
+        </SettingRow>
+        <SettingRow label="Transfer codes you issue last" hint="After this, a student leaving your school needs a new code.">
+          <NumberField ariaLabel="Transfer code life" disabled={!canEdit} value={draft.tacExpiryDays} min={1} max={365} unit="days" onChange={(v) => set({ tacExpiryDays: v ?? 30 })} />
+        </SettingRow>
+      </RowsPanel>
+
+      <SaveBar dirty={dirty} saving={saving} onReset={reset} onSave={() => save(draft)} what="admissions changes" />
     </div>
   );
 }

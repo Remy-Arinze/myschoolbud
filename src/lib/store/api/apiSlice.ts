@@ -90,6 +90,7 @@ const baseQueryWithReauth: BaseQueryFn<
               accessToken: data.accessToken,
               refreshToken: data.refreshToken,
               user: state.auth.user, // Keep existing user data
+              refreshed: true,
             })
           );
 

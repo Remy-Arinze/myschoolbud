@@ -1,3 +1,4 @@
+import { clearActivity, markActivity } from '@/lib/auth/idle';
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { AdminAccessTier } from '@/lib/constants/roles';
 
@@ -49,8 +50,11 @@ const authSlice = createSlice({
         refreshToken?: string; // Optional - now stored in httpOnly cookie
         user: AuthState['user'];
         tenantId?: string;
+        /** Set by the token refresh: not a sign-in, so the idle clock keeps running. */
+        refreshed?: boolean;
       }>
     ) => {
+      if (!action.payload.refreshed && typeof window !== 'undefined') markActivity();
       state.token = action.payload.accessToken;
       // Don't store refresh token in state anymore - it's in httpOnly cookie
       // Keep for backwards compatibility during migration
@@ -72,6 +76,7 @@ const authSlice = createSlice({
       state.tenantId = null;
       if (typeof window !== 'undefined') {
         localStorage.removeItem('tenantId');
+        clearActivity();
       }
     },
   },

@@ -38,7 +38,7 @@ export default function PrivacyPolicy() {
         <LegalPageShell
             title="Privacy Policy"
             icon={Lock}
-            lastUpdated="5 September 2026"
+            lastUpdated="22 December 2026"
             intro="This Privacy Policy explains how Schoolbud processes personal data for schools, staff, parents, and students — including children’s records, health notes, admissions, transfers, billing, and Lois. It should be read with our Terms of Service."
             toc={TOC}
             otherLegalHref="/terms"
@@ -114,7 +114,6 @@ export default function PrivacyPolicy() {
                 <LegalH3>3.4 Finance (school books and our billing)</LegalH3>
                 <LegalList>
                     <li>Fee assignments and debt balances the school records against an enrolment.</li>
-                    <li>Whether an enrolment is billing-locked after a plan downgrade or non-payment.</li>
                     <li>Paystack customer, plan, and subscription references for the school&apos;s Schoolbud plan.</li>
                 </LegalList>
                 <LegalH3>3.5 Account and technical data</LegalH3>
@@ -270,7 +269,7 @@ export default function PrivacyPolicy() {
                     Bud is an optional student-paid study companion. A student (or a parent using a guardian email at
                     checkout) can subscribe separately from the school&apos;s Schoolbud plan. Bud stores a companion
                     name, review decks, card ratings, and short chat turns against that student&apos;s own scheme
-                    topics. School billing lock or downgrade does not cancel Bud. Children&apos;s use is under the
+                    topics. A school&apos;s lapse or move to the Free plan does not cancel Bud. Children&apos;s use is under the
                     school/parent relationship described in section 6; Bud does not write formal assessments.
                 </p>
                 <LegalList>
@@ -486,7 +485,7 @@ export default function PrivacyPolicy() {
                     the record on the Platform.
                 </p>
                 <p>
-                    Billing locks and plan limits are automated account rules, not profiling of a child&apos;s ability.
+                    Plan limits are automated account rules, not profiling of a child&apos;s ability.
                 </p>
             </LegalSection>
 

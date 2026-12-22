@@ -94,7 +94,7 @@ export function StructureSettingsSection() {
             <Label htmlFor="namingMode">Class level naming</Label>
             <select
               id="namingMode"
-              className="w-full mt-1 rounded-lg border px-3 py-2 bg-transparent"
+              className="mt-1 w-full rounded-lg border border-[var(--light-border)] bg-white px-3 py-2 outline-none transition focus:border-[var(--agora-blue)] focus:ring-4 focus:ring-[color-mix(in_srgb,var(--agora-blue)_15%,transparent)] text-[length:var(--text-body)]"
               value={namingMode}
               onChange={(e) => setNamingMode(e.target.value)}
             >
@@ -120,7 +120,7 @@ export function StructureSettingsSection() {
       {/* Subject Registry — hidden until redesign
       <SettingsSection title="Subject Registry" description="Default curriculum source for new subjects.">
         <select
-          className="w-full rounded-lg border px-3 py-2 bg-transparent"
+          className="w-full rounded-lg border border-[var(--light-border)] bg-white px-3 py-2 outline-none transition focus:border-[var(--agora-blue)] focus:ring-4 focus:ring-[color-mix(in_srgb,var(--agora-blue)_15%,transparent)] text-[length:var(--text-body)]"
           value={subjectMode}
           onChange={(e) => setSubjectMode(e.target.value)}
         >

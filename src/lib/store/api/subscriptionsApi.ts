@@ -105,6 +105,17 @@ export interface BillingUiFlagsDto {
   /** @deprecated use teacherBillingLimited */
   teacherReadOnlyMode?: boolean;
   teacherBillingLimited?: boolean;
+  /**
+   * For teachers and admins who aren't the principal: the school's plan has ended (PLAN_ENDED) or
+   * it moved to Free (ON_FREE). Students never get this.
+   */
+  staffNotice?: {
+    kind: 'PLAN_ENDED' | 'ON_FREE';
+    /** This admin can look but not change (beyond Free's admin seats) */
+    viewOnly: boolean;
+    overFreeLimits: boolean;
+    canRemind: boolean;
+  } | null;
 }
 
 export interface AdminBillingStateDto {
@@ -115,6 +126,9 @@ export interface AdminBillingStateDto {
   operationalStudentCount: number;
   freeTierStudentCap: number;
   graceDaysTotal: number;
+  /** When the school moves to Free by itself if nobody renews */
+  movesToFreeAt?: string | null;
+  movedToFreeAt?: string | null;
 }
 
 export interface DowngradePreviewEnrollmentDto {
@@ -129,6 +143,12 @@ export interface DowngradePreviewEnrollmentDto {
 
 export interface DowngradePreviewDto {
   operationalStudentCount: number;
+  teacherCount?: number;
+  /** More students or teachers than Free covers: no adding people or new term until renewal */
+  overFreeLimits?: boolean;
+  /** Admins who become view-only on Free (never the principal or owner) */
+  adminsToViewOnly?: { id: string; name: string; role: string }[];
+  movesToFreeAt?: string | null;
   freeMaxStudents: number;
   freeMaxTeachers: number;
   freeMaxAdmins: number;
@@ -328,7 +348,11 @@ export const subscriptionsApi = apiSlice.injectEndpoints({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['Subscription'],
+      // No refetch: the page reloads into Subscription, and the preview is refused once on Free
+    }),
+
+    remindPrincipal: builder.mutation<ResponseDto<{ sent: boolean; alreadyToday: boolean }>, void>({
+      query: () => ({ url: '/subscriptions/billing/remind-principal', method: 'POST' }),
     }),
 
     // Check tool access
@@ -457,6 +481,7 @@ export const {
   useGetAdminBillingStateQuery,
   useGetDowngradePreviewQuery,
   useDowngradeToFreeMutation,
+  useRemindPrincipalMutation,
   useCheckToolAccessQuery,
   useGetAllToolsQuery,
   useGetMyToolsQuery,

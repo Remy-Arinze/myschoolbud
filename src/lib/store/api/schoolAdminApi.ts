@@ -324,6 +324,8 @@ export interface StaffPermissions {
   role: string;
   accessTier: AdminAccessTier;
   permissions: Permission[];
+  /** Your own access only (permissions/me): beyond the Free plan's admin seats, everything is View */
+  viewOnly?: boolean;
 }
 
 export interface GetStaffListParams {

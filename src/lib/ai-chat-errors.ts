@@ -107,6 +107,8 @@ export function toastTextFromStreamError(p: AiChatStreamErrorPayload): string {
 
 /** Inline assistant text when the stream fails (readable in the thread). */
 export function inlineAssistantErrorNote(p: AiChatStreamErrorPayload): string {
+  // Access and credit messages are written for the reader already ("Your school hasn't given you AI credits…")
+  if ((p.code === 'LOIS_PERMISSION' || p.code === 'LOIS_CREDITS') && p.message) return p.message;
   const line = p.title ? `${p.title} — ${p.message}` : p.message;
   return `Sorry — ${line}`;
 }

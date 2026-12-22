@@ -42,6 +42,7 @@ const DEFAULT_POLICIES: RuntimePolicies = {
     examBlackoutEnabled: true,
   },
   bellScheduleTemplates: [],
+  sessionTimeoutMinutes: 480,
 };
 
 export function useRuntimePolicies(): {

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 import { TabPanel } from '@/components/ui/SectionTabs';
@@ -20,9 +20,7 @@ import { GradingSettingsTab } from '@/components/settings/tabs/GradingSettingsTa
 import { PermissionsSettingsTab } from '@/components/settings/tabs/PermissionsSettingsTab';
 import { AdmissionsSettingsTab } from '@/components/settings/tabs/AdmissionsSettingsTab';
 import { TimetableSettingsTab } from '@/components/settings/tabs/TimetableSettingsTab';
-import { AttendanceSettingsTab } from '@/components/settings/tabs/AttendanceSettingsTab';
 import { CommunicationsSettingsTab } from '@/components/settings/tabs/CommunicationsSettingsTab';
-import { FinanceSettingsTab } from '@/components/settings/tabs/FinanceSettingsTab';
 import { CurriculumAISettingsTab } from '@/components/settings/tabs/CurriculumAISettingsTab';
 import { SecuritySettingsTab } from '@/components/settings/tabs/SecuritySettingsTab';
 import { DataSettingsTab } from '@/components/settings/tabs/DataSettingsTab';
@@ -32,7 +30,12 @@ function SettingsPageContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
   const activeTab = useSchoolSettingsTab('school');
-  const { isPrincipal } = useCurrentAdminPermissions();
+  const { isPrincipal, isLoading: permsLoading } = useCurrentAdminPermissions();
+  // Fees moved to Bursary settings: old Finance links, and anyone who isn't the principal, go there
+  const goToBursary = !token && !permsLoading && (!isPrincipal || searchParams.get('tab') === 'finance');
+  useEffect(() => {
+    if (goToBursary) router.replace('/dashboard/school/bursary/settings');
+  }, [goToBursary, router]);
 
   const user = useSelector((state: RootState) => state.auth.user);
   const schoolId = user?.schoolId;
@@ -47,15 +50,13 @@ function SettingsPageContent() {
               className="font-bold text-light-text-primary dark:text-dark-text-primary mb-1"
               style={{ fontSize: 'var(--text-page-title)' }}
             >
-              {showSchoolTabs ? 'Settings' : 'Fees'}
+              Settings
             </h1>
             <p
               className="text-light-text-secondary dark:text-dark-text-secondary"
               style={{ fontSize: 'var(--text-page-subtitle)' }}
             >
-              {showSchoolTabs
-                ? 'Configure school profile, policies, permissions, admissions, timetables, and more.'
-                : 'Fee records for your school. Taking payments is not fully built yet.'}
+              Your school&apos;s profile, calendar, people, grading, timetable, AI and security.
             </p>
           </FadeInUp>
 
@@ -70,13 +71,12 @@ function SettingsPageContent() {
           {showSchoolTabs && activeTab === 'permissions' && !token && <PermissionsSettingsTab />}
           {showSchoolTabs && activeTab === 'admissions' && !token && <AdmissionsSettingsTab />}
           {showSchoolTabs && activeTab === 'timetable' && !token && <TimetableSettingsTab />}
-          {showSchoolTabs && activeTab === 'attendance' && !token && <AttendanceSettingsTab />}
           {showSchoolTabs && activeTab === 'communications' && !token && <CommunicationsSettingsTab />}
-          {activeTab === 'finance' && !token && <FinanceSettingsTab />}
           {showSchoolTabs && activeTab === 'lois' && schoolId && !token && <CurriculumAISettingsTab schoolId={schoolId} />}
           {showSchoolTabs && activeTab === 'data' && schoolId && !token && <DataSettingsTab schoolId={schoolId} />}
           {showSchoolTabs && activeTab === 'security' && !token && <SecuritySettingsTab />}
-                    </TabPanel>        </div>
+          </TabPanel>
+        </div>
       </PermissionGate>
     </ProtectedRoute>
   );

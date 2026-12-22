@@ -1,5 +1,6 @@
 'use client';
 
+import { takeIdleSignOutNote } from '@/lib/auth/idle';
 import { useState, FormEvent, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useDispatch } from 'react-redux';
@@ -37,6 +38,12 @@ function LoginContent() {
     ? `${apexOrigin()}/auth/register-school`
     : '/auth/register-school';
   const sessionExpired = searchParams?.get('expired') === 'true';
+  const [idleNote, setIdleNote] = useState(false);
+  useEffect(() => {
+    // Read after mount so the server and browser render the same first frame
+    if (takeIdleSignOutNote()) setIdleNote(true);
+  }, []);
+  const signedOutIdle = idleNote || searchParams?.get('reason') === 'idle';
 
   const portalHeaders = (): Record<string, string> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -355,6 +362,16 @@ function LoginContent() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6 mt-8">
+              {signedOutIdle && !sessionExpired && (
+                <div className="mb-4">
+                  <Alert variant="info">
+                    <div>
+                      <p className="font-semibold">You were signed out</p>
+                      <p className="text-sm mt-1">Nobody used Schoolbud here for a while, so we signed you out to keep your school&apos;s records safe. Sign in again to carry on.</p>
+                    </div>
+                  </Alert>
+                </div>
+              )}
               {sessionExpired && (
                 <div className="mb-4">
                   <Alert variant="warning">

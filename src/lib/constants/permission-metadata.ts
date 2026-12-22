@@ -153,10 +153,10 @@ export const PERMISSION_RESOURCE_INFO: Record<PermissionResource, PermissionReso
     visibility: 'inline',
   },
   EVENTS: {
-    label: 'Events',
-    description: 'School events and announcements.',
-    icon: '🎉',
-    visibility: 'inline',
+    label: 'Calendar & events',
+    description: 'Term dates, holidays and school events on the calendar.',
+    icon: '🗓️',
+    visibility: 'screen',
   },
   GRADES: {
     label: 'Grades & Assessments',
@@ -218,6 +218,10 @@ export const PERMISSION_RESOURCE_INFO: Record<PermissionResource, PermissionReso
 /**
  * The resources a school can grant, in the order the sidebar shows them.
  *
+ * Not offered: CALENDAR (the calendar is EVENTS on the server), INTEGRATIONS and CLEARANCE
+ * (nothing checks them yet), SUBSCRIPTIONS and SETTINGS (the principal's alone; built-in roles may
+ * still read settings so other pages can show them).
+ *
  * SCHEME_OF_WORK is deliberately absent: it is granted as part of CURRICULUM,
  * and listing it separately invites a school to grant lesson planning without
  * the curriculum it hangs off.
@@ -225,13 +229,11 @@ export const PERMISSION_RESOURCE_INFO: Record<PermissionResource, PermissionReso
 export const ALL_PERMISSION_RESOURCES: PermissionResource[] = [
   PermissionResource.OVERVIEW,
   PermissionResource.ANALYTICS,
-  PermissionResource.SUBSCRIPTIONS,
   PermissionResource.STUDENTS,
   PermissionResource.STAFF,
   PermissionResource.CLASSES,
   PermissionResource.SUBJECTS,
   PermissionResource.TIMETABLES,
-  PermissionResource.CALENDAR,
   PermissionResource.ADMISSIONS,
   PermissionResource.SESSIONS,
   PermissionResource.EVENTS,
@@ -239,8 +241,6 @@ export const ALL_PERMISSION_RESOURCES: PermissionResource[] = [
   PermissionResource.CURRICULUM,
   PermissionResource.RESOURCES,
   PermissionResource.TRANSFERS,
-  PermissionResource.INTEGRATIONS,
-  PermissionResource.SETTINGS,
   PermissionResource.BURSARY,
 ];
 
@@ -299,7 +299,6 @@ export const PERMISSION_DOMAINS: PermissionDomain[] = [
     description: 'The shape of the school day, term and year.',
     resources: [
       PermissionResource.TIMETABLES,
-      PermissionResource.CALENDAR,
       PermissionResource.EVENTS,
       PermissionResource.SESSIONS,
     ],
@@ -311,9 +310,6 @@ export const PERMISSION_DOMAINS: PermissionDomain[] = [
     resources: [
       PermissionResource.BURSARY,
       PermissionResource.ANALYTICS,
-      PermissionResource.SETTINGS,
-      PermissionResource.INTEGRATIONS,
-      PermissionResource.SUBSCRIPTIONS,
     ],
   },
 ];

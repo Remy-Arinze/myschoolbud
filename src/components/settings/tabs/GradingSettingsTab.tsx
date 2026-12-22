@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { SettingsSection, settingsText } from '@/components/settings/SettingsSection';
+import { SettingsSection, settingsText, saveErrorMessage } from '@/components/settings/SettingsSection';
+import { SaveBar, useDraft } from '@/components/settings/kit';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
@@ -17,9 +18,7 @@ import {
   useDeleteAssessmentTemplateMutation,
   useUpdateAssessmentTemplateMutation,
 } from '@/lib/store/api/schoolSettingsApi';
-import { PermissionGate } from '@/components/permissions/PermissionGate';
-import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
-import { Loader2, Save, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import type { GradingPolicy } from '@/lib/store/api/schoolSettingsApi';
 
 const DEFAULT_BANDS = [
@@ -39,7 +38,9 @@ export function GradingSettingsTab() {
   const [newType, setNewType] = useState<'CA' | 'EXAM'>('CA');
   const [newMarks, setNewMarks] = useState('');
 
-  const [policy, setPolicy] = useState<Partial<GradingPolicy>>({});
+  const { draft, setDraft, dirty, reset } = useDraft<Partial<GradingPolicy>>(data?.data?.gradingPolicy);
+  const policy: Partial<GradingPolicy> = draft ?? {};
+  const setPolicy = (fn: (p: Partial<GradingPolicy>) => Partial<GradingPolicy>) => setDraft((d) => fn(d ?? {}));
   const { hasPrimary, hasSecondary } = useSchoolType();
   // A school that runs neither (only tertiary, or not set up yet) still sees both
   const releaseSections = [
@@ -52,10 +53,6 @@ export function GradingSettingsTab() {
   const bands = policy.principalCommentBands ?? DEFAULT_BANDS;
   const [newTemplateName, setNewTemplateName] = useState('');
 
-  useEffect(() => {
-    if (data?.data?.gradingPolicy) setPolicy(data.data.gradingPolicy);
-  }, [data]);
-
   const save = async () => {
     try {
       const body: Record<string, unknown> = { ...policy };
@@ -63,10 +60,9 @@ export function GradingSettingsTab() {
         body.principalCommentBands = policy.principalCommentBands.filter((b) => b.comment.trim()).sort((a, b) => b.min - a.min);
       }
       await updateSection({ section: 'grading', body }).unwrap();
-      toast.success('Grading policy saved.');
-      refetch();
-    } catch {
-      toast.error('Failed to save grading policy.');
+      toast.success('Grading settings saved');
+    } catch (err) {
+      toast.error(saveErrorMessage(err));
     }
   };
 
@@ -93,13 +89,13 @@ export function GradingSettingsTab() {
   const showTemplates = policy.templatesMode !== 'TEACHER_DISCRETION';
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <SettingsSection title="Grade Scale & Weights" description="School-wide defaults for grading.">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label>Grade scale</Label>
             <select
-              className="w-full mt-1 rounded-lg border px-3 py-2 bg-transparent"
+              className="mt-1 w-full rounded-lg border border-[var(--light-border)] bg-white px-3 py-2 outline-none transition focus:border-[var(--agora-blue)] focus:ring-4 focus:ring-[color-mix(in_srgb,var(--agora-blue)_15%,transparent)] text-[length:var(--text-body)]"
               value={policy.gradeScaleType ?? 'PERCENTAGE'}
               onChange={(e) => setPolicy((p) => ({ ...p, gradeScaleType: e.target.value as GradingPolicy['gradeScaleType'] }))}
             >
@@ -127,15 +123,14 @@ export function GradingSettingsTab() {
         <div className="mb-4">
           <Label>Columns</Label>
           <select
-            className="w-full mt-1 rounded-lg border px-3 py-2 bg-transparent"
+            className="mt-1 w-full rounded-lg border border-[var(--light-border)] bg-white px-3 py-2 outline-none transition focus:border-[var(--agora-blue)] focus:ring-4 focus:ring-[color-mix(in_srgb,var(--agora-blue)_15%,transparent)] text-[length:var(--text-body)]"
             value={policy.templatesMode ?? 'TEACHER_DISCRETION'}
             onChange={(e) => setPolicy((p) => ({ ...p, templatesMode: e.target.value as GradingPolicy['templatesMode'] }))}
           >
             <option value="TEACHER_DISCRETION">CA and exam, using the weights above</option>
             <option value="SCHOOL_TEMPLATES">Our own columns</option>
           </select>
-          <p className="mt-1 text-xs text-light-text-muted dark:text-dark-text-muted">Save the grading settings after changing this.</p>
-        </div>
+            </div>
         {showTemplates && (
           <>
             <ul className="mb-3 space-y-1.5" style={settingsText.body}>
@@ -165,7 +160,7 @@ export function GradingSettingsTab() {
             </ul>
             <div className="flex flex-wrap gap-2">
               <Input className="min-w-[10rem] flex-1" value={newTemplateName} onChange={(e) => setNewTemplateName(e.target.value)} placeholder="Column name, e.g. 1st CA" />
-              <select className="rounded-lg border px-3 py-2 bg-transparent" value={newType} onChange={(e) => setNewType(e.target.value as 'CA' | 'EXAM')}>
+              <select className="rounded-lg border border-[var(--light-border)] bg-white px-3 py-2 outline-none transition focus:border-[var(--agora-blue)] focus:ring-4 focus:ring-[color-mix(in_srgb,var(--agora-blue)_15%,transparent)] text-[length:var(--text-body)] w-auto" value={newType} onChange={(e) => setNewType(e.target.value as 'CA' | 'EXAM')}>
                 <option value="CA">CA</option>
                 <option value="EXAM">Exam</option>
               </select>
@@ -255,9 +250,7 @@ export function GradingSettingsTab() {
         </div>
       </SettingsSection>
 
-      <PermissionGate resource={PermissionResource.SETTINGS} type={PermissionType.WRITE}>
-        <Button onClick={save} disabled={isSaving}>{isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}Save grading settings</Button>
-      </PermissionGate>
+      <SaveBar dirty={dirty} saving={isSaving} onReset={reset} onSave={save} what="grading changes" />
     </div>
   );
 }

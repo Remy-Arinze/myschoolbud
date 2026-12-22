@@ -79,6 +79,25 @@ export interface AdmissionPolicy {
   documentRequirements?: Array<{ key: string; label: string; required: boolean; description?: string }> | null;
 }
 
+export interface AiCreditUsageRow {
+  userId: string;
+  name: string;
+  role: 'TEACHER' | 'STUDENT' | 'ADMIN';
+  used: number;
+  /** null = no limit */
+  limit: number | null;
+  limitSource: 'personal' | 'role' | 'none';
+}
+
+export interface AiCreditUsage {
+  periodStart: string;
+  pool: { total: number; used: number; unlimited: boolean; tier: string };
+  people: { teachers: number; students: number };
+  usedByRole: { teachers: number; students: number; admins: number };
+  rows: AiCreditUsageRow[];
+  exceptions: AiCreditUsageRow[];
+}
+
 export interface SchoolSettingsAggregate {
   id: string;
   name: string;
@@ -122,6 +141,10 @@ export const schoolSettingsApi = apiSlice.injectEndpoints({
     getSettingsSection: builder.query<ResponseDto<unknown>, SettingsSection>({
       query: (section) => `/school-admin/settings/${section}`,
       providesTags: (_r, _e, section) => [{ type: 'SchoolSettings' as const, id: section }],
+    }),
+    getAiCreditUsage: builder.query<ResponseDto<AiCreditUsage>, { search?: string } | void>({
+      query: (args) => ({ url: '/school-admin/settings/ai-credits/usage', params: args && args.search ? { search: args.search } : undefined }),
+      providesTags: [{ type: 'SchoolSettings' as const, id: 'ai-credits' }],
     }),
     updateSettingsSection: builder.mutation<
       ResponseDto<unknown>,
@@ -222,4 +245,5 @@ export const {
   useCreateKnowledgeDocumentMutation,
   useDeleteKnowledgeDocumentMutation,
   useGetAuditLogsQuery,
+  useGetAiCreditUsageQuery,
 } = schoolSettingsApi;

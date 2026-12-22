@@ -81,10 +81,22 @@ export function useCurrentAdminPermissions() {
     refetch: refetchPermissions,
   } = useGetMyPermissionsQuery(
     { schoolId: schoolId! },
-    { skip: skipMyPermissions }
+    // Coming back to the tab picks up access the principal just changed (one small cached request)
+    { skip: skipMyPermissions, refetchOnFocus: true }
   );
 
-  const permissions = permissionsResponse?.data?.permissions || [];
+  // Stable between renders: every access check on the page depends on it
+  const permissions = useMemo(() => permissionsResponse?.data?.permissions ?? [], [permissionsResponse]);
+  /** "RESOURCE:TYPE" for instant lookups; ADMIN covers WRITE and READ, WRITE covers READ */
+  const held = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of permissions) {
+      set.add(`${p.resource}:${p.type}`);
+      if (p.type === PermissionType.ADMIN) set.add(`${p.resource}:${PermissionType.WRITE}`);
+      if (p.type !== PermissionType.READ) set.add(`${p.resource}:${PermissionType.READ}`);
+    }
+    return set;
+  }, [permissions]);
   const adminRole = permissionsResponse?.data?.role || currentAdmin?.role || '';
 
   // Final Principal check (from either source), always by tier
@@ -98,38 +110,10 @@ export function useCurrentAdminPermissions() {
    * Principals automatically have ALL permissions (permanent, uneditable)
    */
   const hasPermission = useMemo(() => {
-    return (resource: PermissionResource, type: PermissionType): boolean => {
+    return (resource: PermissionResource, type: PermissionType): boolean =>
       // Principals have permanent full access to everything
-      if (isPrincipal) return true;
-
-      const hasAdmin = permissions.some(
-        (p: Permission) => p.resource === resource && p.type === PermissionType.ADMIN
-      );
-      if (hasAdmin) return true;
-
-      if (type === PermissionType.READ) {
-        return permissions.some(
-          (p: Permission) =>
-            p.resource === resource &&
-            (p.type === PermissionType.READ ||
-              p.type === PermissionType.WRITE ||
-              p.type === PermissionType.ADMIN)
-        );
-      }
-
-      if (type === PermissionType.WRITE) {
-        return permissions.some(
-          (p: Permission) =>
-            p.resource === resource &&
-            (p.type === PermissionType.WRITE || p.type === PermissionType.ADMIN)
-        );
-      }
-
-      return permissions.some(
-        (p: Permission) => p.resource === resource && p.type === type
-      );
-    };
-  }, [permissions, isPrincipal]);
+      isPrincipal || held.has(`${resource}:${PermissionType.ADMIN}`) || held.has(`${resource}:${type}`);
+  }, [held, isPrincipal]);
 
   /**
    * Check if admin has READ access to a resource (for viewing screens)
@@ -270,7 +254,7 @@ export const ROUTE_PERMISSIONS: Record<string, { resource: PermissionResource; t
   '/dashboard/school/timetable': { resource: PermissionResource.TIMETABLES, type: PermissionType.READ },
 
   // Calendar
-  '/dashboard/school/calendar': { resource: PermissionResource.CALENDAR, type: PermissionType.READ },
+  '/dashboard/school/calendar': { resource: PermissionResource.EVENTS, type: PermissionType.READ },
 
   // Sessions
   '/dashboard/school/school-year': { resource: PermissionResource.SESSIONS, type: PermissionType.READ },
@@ -302,11 +286,11 @@ export const ROUTE_PERMISSIONS: Record<string, { resource: PermissionResource; t
   '/dashboard/school/bursary': { resource: PermissionResource.BURSARY, type: PermissionType.READ },
 
   // Settings
+  '/dashboard/school/settings': { resource: PermissionResource.SETTINGS, type: PermissionType.READ },
   '/dashboard/school/settings/profile': { resource: PermissionResource.SETTINGS, type: PermissionType.READ },
   '/dashboard/school/settings/session': { resource: PermissionResource.SETTINGS, type: PermissionType.READ },
 
   // Personal / adjacent screens
-  '/dashboard/school/notifications': { resource: PermissionResource.OVERVIEW, type: PermissionType.READ },
   '/dashboard/school/levels': { resource: PermissionResource.CLASSES, type: PermissionType.READ },
   '/dashboard/school/reactivate': { resource: PermissionResource.SETTINGS, type: PermissionType.READ },
   '/dashboard/school/subscription/callback': { resource: PermissionResource.SUBSCRIPTIONS, type: PermissionType.READ },
@@ -317,8 +301,9 @@ export const ROUTE_PERMISSIONS: Record<string, { resource: PermissionResource; t
  * Get the required permission for a given route
  */
 export function getRoutePermission(pathname: string): { resource: PermissionResource; type: PermissionType } | null {
-  // School index redirects to the first permitted page once the table is known
-  if (pathname === '/dashboard/school' || pathname === '/dashboard/school/') {
+  // School index redirects to the first permitted page once the table is known.
+  // Your own notifications are yours: no school access needed.
+  if (pathname === '/dashboard/school' || pathname === '/dashboard/school/' || pathname.startsWith('/dashboard/school/notifications')) {
     return null;
   }
 

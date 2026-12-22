@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { SettingsSection, settingsText } from '@/components/settings/SettingsSection';
+import { SettingsSection, settingsText, saveErrorMessage } from '@/components/settings/SettingsSection';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
@@ -11,6 +11,7 @@ import { useGetSchoolSettingsQuery, useUpdateSettingsSectionMutation } from '@/l
 import { PermissionGate } from '@/components/permissions/PermissionGate';
 import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
 import { Loader2, Save } from 'lucide-react';
+import { ChoiceChecks } from '@/components/settings/ChoiceChecks';
 
 export function AttendanceSettingsTab() {
   const { data, isLoading, refetch } = useGetSchoolSettingsQuery();
@@ -26,8 +27,8 @@ export function AttendanceSettingsTab() {
       await updateSection({ section: 'attendance', body: policy }).unwrap();
       toast.success('Attendance policy saved.');
       refetch();
-    } catch {
-      toast.error('Failed to save.');
+    } catch (err) {
+      toast.error(saveErrorMessage(err));
     }
   };
 
@@ -49,11 +50,17 @@ export function AttendanceSettingsTab() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Status Options">
-        <Input
-          defaultValue={(policy.statusOptions as string[])?.join(', ') ?? 'PRESENT, ABSENT, LATE, EXCUSED, SICK'}
-          onChange={(e) => setPolicy((p) => ({ ...p, statusOptions: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) }))}
-          placeholder="PRESENT, ABSENT, LATE"
+      <SettingsSection title="Status Options" description="What a teacher can mark a student as.">
+        <ChoiceChecks
+          choices={[
+            { value: 'PRESENT', label: 'Present', locked: true },
+            { value: 'ABSENT', label: 'Absent', locked: true },
+            { value: 'LATE', label: 'Late' },
+            { value: 'EXCUSED', label: 'Excused' },
+            { value: 'SICK', label: 'Sick' },
+          ]}
+          value={(policy.statusOptions as string[] | undefined) ?? ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED', 'SICK']}
+          onChange={(statusOptions) => setPolicy((p) => ({ ...p, statusOptions }))}
         />
       </SettingsSection>
 

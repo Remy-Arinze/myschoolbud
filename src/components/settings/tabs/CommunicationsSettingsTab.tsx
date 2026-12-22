@@ -1,82 +1,139 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import toast from 'react-hot-toast';
-import { SettingsSection, settingsText } from '@/components/settings/SettingsSection';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Label } from '@/components/ui/Label';
-import { Checkbox } from '@/components/ui/Checkbox';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useGetSchoolSettingsQuery, useUpdateSettingsSectionMutation } from '@/lib/store/api/schoolSettingsApi';
-import { PermissionGate } from '@/components/permissions/PermissionGate';
-import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
-import { Loader2, Save } from 'lucide-react';
+import { useGetSchoolSettingsQuery } from '@/lib/store/api/schoolSettingsApi';
+import {
+  PanelsSkeleton,
+  RowsPanel,
+  SaveBar,
+  Select,
+  SettingRow,
+  ToggleRow,
+  inputCls,
+  useCanEditSettings,
+  useDraft,
+  useSaveSection,
+} from '@/components/settings/kit';
+import { cn } from '@/lib/utils';
 
-const TRIGGER_KEYS = ['GRADE_PUBLISHED', 'ABSENCE', 'TRANSFER_APPROVED', 'FEE_DUE', 'ADMISSION_RECEIVED'] as const;
+type CommsDraft = {
+  emailSenderName: string;
+  enabledChannels: string[];
+  eventTriggers: Record<string, boolean>;
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
+  quietHoursTimezone: string;
+};
+
+// "Student marked absent" returns with roll call (dashboard plan Phase 10); its saved value is kept.
+const TRIGGERS = [
+  { key: 'GRADE_PUBLISHED', label: 'Results released', hint: 'Students hear when their report card is out.' },
+  { key: 'FEE_DUE', label: 'Fee bills and reminders', hint: 'New bills, and reminders before and after due dates.' },
+  { key: 'ADMISSION_RECEIVED', label: 'New admission application', hint: 'Admins with admissions access hear about each one.' },
+  { key: 'TRANSFER_APPROVED', label: 'Transfer approved', hint: 'Both schools hear when a transfer goes through.' },
+] as const;
+
+const CHANNELS = [
+  { value: 'IN_APP', label: 'In Schoolbud', hint: 'The bell in the top bar. Always kept, so nothing is missed.', locked: true },
+  { value: 'PUSH', label: 'Phone and browser alerts', hint: 'Paused during quiet hours.' },
+  { value: 'EMAIL', label: 'Email', hint: 'Sent from Schoolbud in your school’s name.' },
+];
+
+const ZONES = ['Africa/Lagos', 'Africa/Accra', 'Africa/Abidjan', 'Africa/Nairobi', 'Africa/Johannesburg', 'Africa/Cairo', 'Europe/London'];
 
 export function CommunicationsSettingsTab() {
-  const { data, isLoading, refetch } = useGetSchoolSettingsQuery();
-  const [updateSection, { isLoading: isSaving }] = useUpdateSettingsSectionMutation();
-  const [policy, setPolicy] = useState<Record<string, unknown>>({});
+  const { data, isLoading } = useGetSchoolSettingsQuery();
+  const np = data?.data?.notificationPolicy as Partial<CommsDraft> | undefined;
+  const saved: CommsDraft | null = np
+    ? {
+        emailSenderName: np.emailSenderName ?? '',
+        enabledChannels: np.enabledChannels ?? ['EMAIL', 'IN_APP', 'PUSH'],
+        eventTriggers: (np.eventTriggers as Record<string, boolean>) ?? {},
+        quietHoursStart: np.quietHoursStart ?? null,
+        quietHoursEnd: np.quietHoursEnd ?? null,
+        quietHoursTimezone: np.quietHoursTimezone ?? 'Africa/Lagos',
+      }
+    : null;
+  const { draft, set, dirty, reset } = useDraft(saved);
+  const { save, saving } = useSaveSection('communications', 'Communication settings saved');
+  const canEdit = useCanEditSettings();
 
-  useEffect(() => {
-    if (data?.data?.notificationPolicy) setPolicy(data.data.notificationPolicy as Record<string, unknown>);
-  }, [data]);
+  if (isLoading || !draft) return <PanelsSkeleton />;
 
-  const save = async () => {
-    try {
-      await updateSection({ section: 'communications', body: policy }).unwrap();
-      toast.success('Communication settings saved.');
-      refetch();
-    } catch {
-      toast.error('Failed to save.');
-    }
+  const channelOn = (v: string) => draft.enabledChannels.includes(v);
+  const setChannel = (v: string, on: boolean) =>
+    set({ enabledChannels: CHANNELS.map((c) => c.value).filter((c) => (c === v ? on : c === 'IN_APP' || channelOn(c))) });
+  const quiet = !!(draft.quietHoursStart && draft.quietHoursEnd);
+  const zones = ZONES.includes(draft.quietHoursTimezone) ? ZONES : [draft.quietHoursTimezone, ...ZONES];
+
+  const submit = () => {
+    // The same start and end would mean "quiet all day": treat it as no quiet hours
+    const sameTimes = !!draft.quietHoursStart && draft.quietHoursStart === draft.quietHoursEnd;
+    void save({
+      ...draft,
+      enabledChannels: [...new Set(['IN_APP', ...draft.enabledChannels])],
+      emailSenderName: draft.emailSenderName.trim() || null,
+      ...(sameTimes ? { quietHoursStart: null, quietHoursEnd: null } : {}),
+    });
   };
 
-  const triggers = (policy.eventTriggers as Record<string, boolean>) ?? {};
-
-  if (isLoading) return <LoadingSpinner />;
-
   return (
-    <div className="space-y-8">
-      <SettingsSection title="Email Branding">
-        <Label>Sender display name</Label>
-        <Input value={String(policy.emailSenderName ?? '')} onChange={(e) => setPolicy((p) => ({ ...p, emailSenderName: e.target.value }))} placeholder="Lagos Model College via Schoolbud" />
-      </SettingsSection>
+    <div className="space-y-5">
+      <RowsPanel title="How we reach people" description="Staff, students and families get notices through these.">
+        {CHANNELS.map((c) => (
+          <ToggleRow key={c.value} label={c.label} hint={c.hint} on={c.locked || channelOn(c.value)} disabled={!canEdit || c.locked} onChange={(on) => setChannel(c.value, on)} />
+        ))}
+        {channelOn('EMAIL') && (
+          <SettingRow label="Email sender name" hint="What people see in the From line. Leave empty to use your school's name.">
+            <input
+              className={cn(inputCls, 'sm:w-64')}
+              value={draft.emailSenderName}
+              maxLength={80}
+              disabled={!canEdit}
+              placeholder="e.g. Lagos Model College"
+              onChange={(e) => set({ emailSenderName: e.target.value })}
+            />
+          </SettingRow>
+        )}
+      </RowsPanel>
 
-      <SettingsSection title="Notification Channels">
-        <Input
-          defaultValue={(policy.enabledChannels as string[])?.join(', ') ?? 'EMAIL, IN_APP, PUSH'}
-          onChange={(e) => setPolicy((p) => ({ ...p, enabledChannels: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) }))}
+      <RowsPanel title="What we notify about" description="Turn off anything your school would rather not send.">
+        {TRIGGERS.map((t) => (
+          <ToggleRow
+            key={t.key}
+            label={t.label}
+            hint={t.hint}
+            on={draft.eventTriggers[t.key] !== false}
+            disabled={!canEdit}
+            onChange={(on) => set({ eventTriggers: { ...draft.eventTriggers, [t.key]: on } })}
+          />
+        ))}
+      </RowsPanel>
+
+      <RowsPanel title="Quiet hours" description="No phone or browser alerts in these hours. Everything still arrives in Schoolbud.">
+        <ToggleRow
+          label="Use quiet hours"
+          hint={quiet ? `From ${draft.quietHoursStart} to ${draft.quietHoursEnd}, ${draft.quietHoursTimezone.split('/')[1]?.replace('_', ' ')} time.` : 'Alerts can arrive at any time.'}
+          on={quiet}
+          disabled={!canEdit}
+          onChange={(on) => set(on ? { quietHoursStart: '20:00', quietHoursEnd: '07:00' } : { quietHoursStart: null, quietHoursEnd: null })}
         />
-      </SettingsSection>
+        {quiet && (
+          <>
+            <SettingRow label="From" hint="Overnight works too, such as 20:00 to 07:00.">
+              <span className="flex items-center gap-2">
+                <input type="time" aria-label="Quiet from" className={cn(inputCls, 'w-32')} disabled={!canEdit} value={draft.quietHoursStart ?? ''} onChange={(e) => set({ quietHoursStart: e.target.value || null })} />
+                <span className="text-[var(--light-text-muted)]">to</span>
+                <input type="time" aria-label="Quiet until" className={cn(inputCls, 'w-32')} disabled={!canEdit} value={draft.quietHoursEnd ?? ''} onChange={(e) => set({ quietHoursEnd: e.target.value || null })} />
+              </span>
+            </SettingRow>
+            <SettingRow label="Time zone">
+              <Select ariaLabel="Time zone" disabled={!canEdit} value={draft.quietHoursTimezone} onChange={(quietHoursTimezone) => set({ quietHoursTimezone })} options={zones.map((z) => ({ value: z, label: z.replace('_', ' ') }))} />
+            </SettingRow>
+          </>
+        )}
+      </RowsPanel>
 
-      <SettingsSection title="Event Triggers">
-        <div className="space-y-2">
-          {TRIGGER_KEYS.map((key) => (
-            <label key={key} className="flex items-center gap-2" style={settingsText.body}>
-              <Checkbox
-                checked={triggers[key] !== false}
-                onCheckedChange={(v) => setPolicy((p) => ({ ...p, eventTriggers: { ...triggers, [key]: !!v } }))}
-              />
-              {key.replace(/_/g, ' ')}
-            </label>
-          ))}
-        </div>
-      </SettingsSection>
-
-      <SettingsSection title="Quiet Hours">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div><Label>Start (HH:mm)</Label><Input value={String(policy.quietHoursStart ?? '')} onChange={(e) => setPolicy((p) => ({ ...p, quietHoursStart: e.target.value }))} placeholder="20:00" /></div>
-          <div><Label>End (HH:mm)</Label><Input value={String(policy.quietHoursEnd ?? '')} onChange={(e) => setPolicy((p) => ({ ...p, quietHoursEnd: e.target.value }))} placeholder="07:00" /></div>
-          <div><Label>Timezone</Label><Input value={String(policy.quietHoursTimezone ?? 'Africa/Lagos')} onChange={(e) => setPolicy((p) => ({ ...p, quietHoursTimezone: e.target.value }))} /></div>
-        </div>
-      </SettingsSection>
-
-      <PermissionGate resource={PermissionResource.SETTINGS} type={PermissionType.WRITE}>
-        <Button onClick={save} disabled={isSaving}>{isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}Save communication settings</Button>
-      </PermissionGate>
+      <SaveBar dirty={dirty} saving={saving} onReset={reset} onSave={submit} what="notification changes" />
     </div>
   );
 }

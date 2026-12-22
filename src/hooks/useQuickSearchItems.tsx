@@ -23,7 +23,6 @@ import {
   Bot,
   HardDrive,
   Building2,
-  UserCheck,
 } from 'lucide-react';
 import type { RootState } from '@/lib/store/store';
 import { useSchoolType } from '@/hooks/useSchoolType';
@@ -147,7 +146,7 @@ export function useQuickSearchItems(fallbackItems: SidebarSearchItem[]): Sidebar
         icon: Calendar,
         group: 'Pages',
         keywords: ['events', 'terms', 'holidays'],
-        permission: PermissionResource.CALENDAR,
+        permission: PermissionResource.EVENTS,
       },
       {
         label: 'Applications',
@@ -236,15 +235,6 @@ export function useQuickSearchItems(fallbackItems: SidebarSearchItem[]): Sidebar
         principalOnly: true,
       },
       {
-        label: 'Attendance settings',
-        href: '/dashboard/school/settings/profile?tab=attendance',
-        icon: UserCheck,
-        group: 'Settings',
-        keywords: ['roll call'],
-        permission: PermissionResource.SETTINGS,
-        principalOnly: true,
-      },
-      {
         label: 'Timetable settings',
         href: '/dashboard/school/settings/profile?tab=timetable',
         icon: Clock,
@@ -254,12 +244,12 @@ export function useQuickSearchItems(fallbackItems: SidebarSearchItem[]): Sidebar
         principalOnly: true,
       },
       {
-        label: 'Finance & fees',
-        href: '/dashboard/school/settings/profile?tab=finance',
+        label: 'Bursary settings',
+        href: '/dashboard/school/bursary/settings',
         icon: Wallet,
         group: 'Settings',
-        keywords: ['billing', 'payments', 'fees'],
-        permission: PermissionResource.SETTINGS,
+        keywords: ['billing', 'payments', 'fees', 'payment methods', 'reminders'],
+        permission: PermissionResource.BURSARY,
       },
       {
         label: 'Communications settings',

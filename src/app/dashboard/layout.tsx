@@ -11,6 +11,7 @@ import { useSelector } from 'react-redux';
 import type { RootState } from '@/lib/store/store';
 import { cn } from '@/lib/utils';
 import { GlobalAiAssistant } from '@/components/ai/GlobalAiAssistant';
+import { IdleSignOut } from '@/components/auth/IdleSignOut';
 import { NotificationProvider } from '@/components/notifications/NotificationProvider';
 import { LoisWorkspaceProvider } from '@/components/ai/LoisWorkspace';
 import { LoisInsightDeepLink } from '@/components/ai/LoisInsightDeepLink';
@@ -58,6 +59,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
           <MainContent showNavbar={showNavbar} userRole={userRole}>{children}</MainContent>
           <LoisInsightDeepLink />
           <GlobalAiAssistant />
+          <IdleSignOut />
         </div>
       </LoisWorkspaceProvider>
     </NotificationProvider>

@@ -106,8 +106,8 @@ export default function TermsOfService() {
                     <li>Staff, class, timetable, attendance, assessment, curriculum, and scheme-of-work tools.</li>
                     <li>Student records, guardians, health notes the school chooses to store, photos, and files.</li>
                     <li>Public or shared admission applications.</li>
-                    <li>Fee balances and billing locks tied to the Institution&apos;s subscription.</li>
                     <li>Cross-school transfers using a Transfer Access Code (TAC).</li>
+                    <li>Fee balances and payments the school records.</li>
                     <li>Parent and student portals, in-app notifications, email, and optional web push.</li>
                     <li>Optional Google Calendar sync where a school enables it.</li>
                     <li>Lois, our AI assistant, for lesson support, grading assistance, chat, and insights.</li>
@@ -326,16 +326,17 @@ export default function TermsOfService() {
                 </p>
                 <LegalH3>11.4 Grace period and non-payment</LegalH3>
                 <p>
-                    After a paid period ends, the Institution may have a grace period (currently 14 days) to renew.
-                    During or after that period we may restrict admin write actions, require a renewal or downgrade, or
-                    apply a billing lock to enrolments that exceed the new plan. A billing lock is not a deletion of the
-                    student&apos;s Academic Identity.
+                    After a paid period ends, the Institution has a grace period (currently 14 days) in which everything
+                    keeps working. If it does not renew, Lois and the paid extras pause for a further period (currently
+                    30 days), after which the Institution moves to the free tier. Students, teachers and staff keep
+                    signing in throughout, and no data is deleted.
                 </p>
                 <LegalH3>11.5 Downgrades, cancellations, and refunds</LegalH3>
                 <p>
-                    An Institution may downgrade to the free tier where the product allows it. Downgrading may disable
-                    paid tools (including Lois) and lock excess students until the count fits the plan or the school
-                    upgrades again. Unused AI credits are not a cash balance. Except where Nigerian consumer or payment
+                    An Institution may move to the free tier. Paid tools, including Lois, switch off. Admins beyond the
+                    free tier&apos;s seats become view-only, and while the Institution has more students or teachers than
+                    the free tier covers, it cannot add people or start a new term until it renews. Nobody loses access
+                    to their account. Unused AI credits are not a cash balance. Except where Nigerian consumer or payment
                     law requires otherwise, subscription fees and consumed credits are non-refundable. If Paystack
                     deducted funds but the upgrade failed, contact{' '}
                     <a href="mailto:support@myschoolbud.com" className="text-[var(--agora-blue)] hover:underline">

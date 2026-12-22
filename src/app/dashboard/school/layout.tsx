@@ -3,6 +3,7 @@
 import { ReactNode } from 'react';
 import { ProtectedSchoolRoute } from '@/components/permissions/ProtectedSchoolRoute';
 import { SchoolBillingShell } from '@/components/billing/SchoolBillingShell';
+import { StaffPlanNotice } from '@/components/billing/TeacherBillingStrip';
 import { UnderReviewBanner } from '@/components/review/UnderReview';
 import { StaffDashboardShell } from '@/components/layout/StaffDashboardShell';
 import { useDashboardBodyClass } from '@/hooks/useDashboardBodyClass';
@@ -26,6 +27,7 @@ export default function SchoolAdminLayout({
           <>
             <UnderReviewBanner />
             <SchoolBillingShell />
+            <StaffPlanNotice />
           </>
         }
       >

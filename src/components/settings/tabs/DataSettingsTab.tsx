@@ -477,7 +477,7 @@ export function DataSettingsTab({ schoolId }: DataSettingsTabProps): JSX.Element
   };
 
   // ── Select helpers ──────────────────────────────────────────────────────
-  const selectClass = 'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm text-light-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-blue-500';
+  const selectClass = 'w-full rounded-lg border border-[var(--light-border)] bg-white px-3 py-2 outline-none transition focus:border-[var(--agora-blue)] focus:ring-4 focus:ring-[color-mix(in_srgb,var(--agora-blue)_15%,transparent)] text-[length:var(--text-body)]';
   const selectLabel = 'block text-xs text-light-text-secondary dark:text-dark-text-secondary mb-1';
 
   // ── Render ──────────────────────────────────────────────────────────────

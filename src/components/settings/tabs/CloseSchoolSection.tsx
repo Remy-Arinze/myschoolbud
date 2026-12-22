@@ -94,7 +94,7 @@ export function CloseSchoolSection() {
               <textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className="mt-1 w-full px-3 py-2 border rounded-md dark:bg-gray-800 dark:border-gray-700 h-24 resize-none"
+                className="mt-1 h-24 resize-none w-full rounded-lg border border-[var(--light-border)] bg-white px-3 py-2 outline-none transition focus:border-[var(--agora-blue)] focus:ring-4 focus:ring-[color-mix(in_srgb,var(--agora-blue)_15%,transparent)] text-[length:var(--text-body)]"
                 placeholder="Why is this school closing?"
               />
             </div>
@@ -103,7 +103,7 @@ export function CloseSchoolSection() {
               <input
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-                className="mt-1 w-full px-3 py-2 border rounded-md dark:bg-gray-800 dark:border-gray-700"
+                className="mt-1 w-full rounded-lg border border-[var(--light-border)] bg-white px-3 py-2 outline-none transition focus:border-[var(--agora-blue)] focus:ring-4 focus:ring-[color-mix(in_srgb,var(--agora-blue)_15%,transparent)] text-[length:var(--text-body)]"
               />
             </div>
             <Button variant="danger" onClick={handleSchedule} isLoading={isScheduling}>
