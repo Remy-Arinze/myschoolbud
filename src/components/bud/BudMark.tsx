@@ -1,6 +1,6 @@
 'use client';
 
-import { Sparkles } from 'lucide-react';
+import { Sprout } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const SIZES = {
@@ -27,7 +27,7 @@ export function BudMark({
         className,
       )}
     >
-      <Sparkles className={styles.icon} />
+      <Sprout className={styles.icon} />
     </span>
   );
 }
