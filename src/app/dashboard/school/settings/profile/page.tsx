@@ -20,6 +20,7 @@ import { GradingSettingsTab } from '@/components/settings/tabs/GradingSettingsTa
 import { PermissionsSettingsTab } from '@/components/settings/tabs/PermissionsSettingsTab';
 import { AdmissionsSettingsTab } from '@/components/settings/tabs/AdmissionsSettingsTab';
 import { TimetableSettingsTab } from '@/components/settings/tabs/TimetableSettingsTab';
+import { AttendanceSettingsTab } from '@/components/settings/tabs/AttendanceSettingsTab';
 import { CommunicationsSettingsTab } from '@/components/settings/tabs/CommunicationsSettingsTab';
 import { CurriculumAISettingsTab } from '@/components/settings/tabs/CurriculumAISettingsTab';
 import { SecuritySettingsTab } from '@/components/settings/tabs/SecuritySettingsTab';
@@ -71,6 +72,7 @@ function SettingsPageContent() {
           {showSchoolTabs && activeTab === 'permissions' && !token && <PermissionsSettingsTab />}
           {showSchoolTabs && activeTab === 'admissions' && !token && <AdmissionsSettingsTab />}
           {showSchoolTabs && activeTab === 'timetable' && !token && <TimetableSettingsTab />}
+          {showSchoolTabs && activeTab === 'attendance' && !token && <AttendanceSettingsTab />}
           {showSchoolTabs && activeTab === 'communications' && !token && <CommunicationsSettingsTab />}
           {showSchoolTabs && activeTab === 'lois' && schoolId && !token && <CurriculumAISettingsTab schoolId={schoolId} />}
           {showSchoolTabs && activeTab === 'data' && schoolId && !token && <DataSettingsTab schoolId={schoolId} />}

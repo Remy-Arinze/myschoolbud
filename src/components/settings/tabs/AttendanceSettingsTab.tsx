@@ -36,21 +36,22 @@ export function AttendanceSettingsTab() {
 
   return (
     <div className="space-y-8">
-      <SettingsSection title="Marking Rules" description="Controls how teachers record attendance via RollCall.">
+      <SettingsSection title="Registers" description="Each class takes one register per school day. Weekends, the half-term break and holidays on the calendar need none.">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <Label>Marking window (hours)</Label>
+            <Label>Teachers can change a register for (hours)</Label>
             <Input type="number" value={Number(policy.markingWindowHours ?? 24)} onChange={(e) => setPolicy((p) => ({ ...p, markingWindowHours: Number(e.target.value) }))} />
-            <p className="mt-1 text-light-text-secondary dark:text-dark-text-secondary" style={settingsText.small}>0 = same day only</p>
+            <p className="mt-1 text-light-text-secondary dark:text-dark-text-secondary" style={settingsText.small}>Counted from the end of that school day. 0 means the same day only. Admins can always fix a register.</p>
           </div>
           <div>
             <Label>Minimum attendance (%)</Label>
             <Input type="number" value={Number(policy.minAttendancePercent ?? 75)} onChange={(e) => setPolicy((p) => ({ ...p, minAttendancePercent: Number(e.target.value) }))} />
+            <p className="mt-1 text-light-text-secondary dark:text-dark-text-secondary" style={settingsText.small}>Students under this for the term are listed on the Attendance page.</p>
           </div>
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Status Options" description="What a teacher can mark a student as.">
+      <SettingsSection title="Register marks" description="What a student can be marked as. Present and Late count as in school on report cards.">
         <ChoiceChecks
           choices={[
             { value: 'PRESENT', label: 'Present', locked: true },
@@ -61,14 +62,6 @@ export function AttendanceSettingsTab() {
           ]}
           value={(policy.statusOptions as string[] | undefined) ?? ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED', 'SICK']}
           onChange={(statusOptions) => setPolicy((p) => ({ ...p, statusOptions }))}
-        />
-      </SettingsSection>
-
-      <SettingsSection title="Notifications">
-        <Input
-          defaultValue={(policy.absenceNotifyChannels as string[])?.join(', ') ?? 'EMAIL, IN_APP'}
-          onChange={(e) => setPolicy((p) => ({ ...p, absenceNotifyChannels: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) }))}
-          placeholder="EMAIL, IN_APP"
         />
       </SettingsSection>
 

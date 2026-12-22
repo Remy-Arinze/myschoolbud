@@ -282,6 +282,9 @@ export const ROUTE_PERMISSIONS: Record<string, { resource: PermissionResource; t
   // Results (score sheets, release, report cards)
   '/dashboard/school/results': { resource: PermissionResource.GRADES, type: PermissionType.READ },
 
+  // Attendance (registers): reading students covers it; taking a register needs Students write
+  '/dashboard/school/attendance': { resource: PermissionResource.STUDENTS, type: PermissionType.READ },
+
   // Bursary (prefix match covers every sub-page; writes are gated per action)
   '/dashboard/school/bursary': { resource: PermissionResource.BURSARY, type: PermissionType.READ },
 

@@ -6,7 +6,7 @@ interface R<T> {
   message?: string;
 }
 
-export type TodoArea = 'teaching' | 'results' | 'timetable' | 'scheme' | 'bursary' | 'admissions' | 'calendar' | 'billing';
+export type TodoArea = 'teaching' | 'results' | 'timetable' | 'scheme' | 'bursary' | 'admissions' | 'calendar' | 'billing' | 'attendance';
 
 export interface TodoItem {
   key: string;

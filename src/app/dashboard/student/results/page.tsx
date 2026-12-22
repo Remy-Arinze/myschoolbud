@@ -83,10 +83,11 @@ function StudentResults() {
             </div>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
               ['Average', r.average == null ? '–' : `${avg(r.average)}%`],
               ...(r.showPositions ? [['Position', r.position ? `${pos(r.position, r.positionShared)} of ${r.classSize}` : '–']] : []),
+              ...(r.attendance?.marked ? [['Attendance', `${r.attendance.present} of ${r.attendance.marked} days`]] : []),
               ['Class', r.className],
             ].map(([label, value]) => (
               <div key={label} className={cn(card, 'p-4')}>

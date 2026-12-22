@@ -7,6 +7,7 @@ import {
   BookOpen,
   CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   CreditCard,
   Grid3x3,
@@ -28,6 +29,7 @@ const AREA_ICON: Record<TodoArea, typeof Users> = {
   admissions: UserPlus,
   calendar: CalendarDays,
   billing: CreditCard,
+  attendance: ClipboardCheck,
 };
 
 const TONE_CHIP: Record<TodoItem['tone'], string> = {

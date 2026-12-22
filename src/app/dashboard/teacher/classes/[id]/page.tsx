@@ -39,6 +39,8 @@ import {
   Edit,
   X,
   ClipboardList,
+  ClipboardCheck,
+  RefreshCw,
   History,
 } from 'lucide-react';
 import {
@@ -51,9 +53,6 @@ import {
   useGetSessionsQuery,
   useGetClassAssessmentsQuery,
   useGetTeacherSubjectsForClassQuery,
-  useMarkBulkAttendanceMutation,
-  useMarkAttendanceMutation,
-  useGetClassAttendanceQuery,
   useDeleteAssessmentMutation,
   type StudentWithEnrollment,
   type Grade,
@@ -69,7 +68,6 @@ import { useSchoolType } from '@/hooks/useSchoolType';
 import { useRuntimePolicies } from '@/hooks/useRuntimePolicies';
 import { getTerminology } from '@/lib/utils/terminology';
 import { LoisFocus } from '@/components/ai/LoisFocus';
-import { Sparkles } from 'lucide-react';
 import { LiveStatusBadge } from '@/components/ui/LiveStatusBadge';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { useTeacherDashboard } from '@/hooks/useTeacherDashboard';
@@ -77,8 +75,9 @@ import { SectionTabs, TabPanel } from '@/components/ui/SectionTabs';
 import { ClassScoresTab } from '@/components/classes/ClassScoresTab';
 import { TeacherClassOverview } from '@/components/classes/TeacherClassOverview';
 import { PageHeader, Tag } from '@/components/dashboard/PageKit';
+import { RegisterSheet } from '@/components/attendance/RegisterSheet';
 
-type TabType = 'overview' | 'curriculum' | 'students' | 'scores' | 'timetable' | 'resources' | 'assessments' | 'roll-call' | 'scheme-of-work' | 'reports';
+type TabType = 'overview' | 'curriculum' | 'students' | 'scores' | 'timetable' | 'resources' | 'assessments' | 'register' | 'scheme-of-work' | 'reports';
 
 export default function ClassDetailPage() {
   const params = useParams();
@@ -86,8 +85,8 @@ export default function ClassDetailPage() {
   const classId = params.id as string;
   const searchParams = useSearchParams();
   const rawTab = searchParams.get('tab');
-  // Old links: Grades became Scores; Roll call is parked with attendance
-  const urlTab = (rawTab === 'grades' ? 'scores' : rawTab === 'roll-call' ? 'overview' : rawTab) as TabType;
+  // Old links: Grades became Scores; Roll call became Register
+  const urlTab = (rawTab === 'grades' ? 'scores' : rawTab === 'roll-call' ? 'register' : rawTab) as TabType;
   const [activeTab, setActiveTab] = useState<TabType>(urlTab || 'overview');
 
   // Sync state with URL changes (for browser back/forward)
@@ -445,6 +444,7 @@ export default function ClassDetailPage() {
   // Build tabs dynamically based on available plugins
   const tabs: { id: TabType; label: string; icon: React.ReactNode; available: boolean }[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" />, available: true },
+    { id: 'register', label: 'Register', icon: <ClipboardCheck className="h-4 w-4" />, available: classType !== 'TERTIARY' },
     { id: 'timetable', label: 'Timetable', icon: <Clock className="h-4 w-4" />, available: true },
     { id: 'students', label: 'Students', icon: <Users className="h-4 w-4" />, available: true },
     { id: 'scores', label: 'Scores', icon: <Award className="h-4 w-4" />, available: classType !== 'TERTIARY' },
@@ -576,6 +576,10 @@ export default function ClassDetailPage() {
                   window.history.pushState({}, '', url);
                 }}
               />
+            )}
+
+            {activeTab === 'register' && schoolId && classType !== 'TERTIARY' && (
+              <RegisterSheet schoolId={schoolId} classArmId={classId} />
             )}
 
             {activeTab === 'timetable' && (
@@ -1125,7 +1129,7 @@ export default function ClassDetailPage() {
                 </div>
                 {!isReadOnly && (
                   <Button variant="outline" size="sm" onClick={() => refetchCurriculum()}>
-                    <Sparkles className="h-4 w-4 mr-2 text-blue-500" />
+                    <RefreshCw className="h-4 w-4 mr-2 text-blue-500" />
                     Sync Curriculum
                   </Button>
                 )}
