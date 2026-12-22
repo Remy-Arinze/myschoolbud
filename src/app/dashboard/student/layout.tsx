@@ -4,9 +4,12 @@ import { ReactNode } from 'react';
 import { useDashboardBodyClass } from '@/hooks/useDashboardBodyClass';
 import { DASHBOARD_BODY_CLASSES } from '@/lib/constants/dashboard-theme';
 import { BudFloatingCta } from '@/components/bud/BudFloatingCta';
+import { useFollowCurrentSchool } from '@/hooks/useFollowCurrentSchool';
 
 export default function StudentDashboardLayout({ children }: { children: ReactNode }) {
     useDashboardBodyClass(DASHBOARD_BODY_CLASSES.student);
+    // A transfer that happened while signed in: open the school they're enrolled at now
+    useFollowCurrentSchool();
 
     return (
         <div className="relative min-h-[calc(100vh-80px)] w-full">
