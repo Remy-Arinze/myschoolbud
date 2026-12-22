@@ -48,7 +48,7 @@ export function ScoreSheet({
   embedded?: boolean;
 }) {
   const dispatch = useDispatch<AppDispatch>();
-  const { data, isLoading, error } = useGetScoreSheetQuery(args);
+  const { data, isLoading, error, refetch } = useGetScoreSheetQuery(args);
   const [saveCells] = useSaveScoreCellsMutation();
   const [submit, { isLoading: submitting }] = useSubmitScoreSheetMutation();
   const [place] = usePlaceAssessmentMutation();
@@ -181,6 +181,16 @@ export function ScoreSheet({
     }
     try {
       const res = await submit(args).unwrap();
+      // Show the new state at once: a refetch that races the last save can otherwise leave "Not submitted" up
+      dispatch(
+        resultsApi.util.updateQueryData('getScoreSheet', args, (draft) => {
+          if (draft.data) {
+            draft.data.status = res.data.status;
+            draft.data.canEdit = false;
+          }
+        }),
+      );
+      void refetch();
       toast.success(res.data.allSubjectsIn ? 'Submitted. Every subject for this class is now in.' : 'Sheet submitted');
       setConfirmSubmit(false);
     } catch (e) {

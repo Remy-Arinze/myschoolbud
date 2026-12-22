@@ -161,6 +161,26 @@ type ArmArgs = { schoolId: string; termId: string; armId: string };
 type SheetArgs = ArmArgs & { subjectId: string };
 const base = ({ schoolId, termId }: { schoolId: string; termId: string }) => `/schools/${schoolId}/results/terms/${termId}`;
 
+/**
+ * Show a class action's result on the class page as soon as the server confirms it. The tag
+ * refetch that follows fills in the rest, but on a slow link it can take a few seconds.
+ */
+function patchClassOnSuccess<A extends ArmArgs, Res>(edit: (draft: ClassView, res: Res, args: A) => void) {
+  return async (args: A, { dispatch, queryFulfilled }: { dispatch: (action: unknown) => unknown; queryFulfilled: Promise<{ data: Res }> }) => {
+    try {
+      const { data } = await queryFulfilled;
+      const key = { schoolId: args.schoolId, termId: args.termId, armId: args.armId };
+      dispatch(
+        resultsApi.util.updateQueryData('getClassResults', key, (draft) => {
+          if (draft.data) edit(draft.data, data, args);
+        }),
+      );
+    } catch {
+      // The page shows the error from the mutation itself
+    }
+  };
+}
+
 export const resultsApi = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
     getResultsOverview: builder.query<R<{ arms: ResultsOverviewArm[]; releaseAt: string | null; releaseBy: ResultsReleaser | 'MIXED' }>, { schoolId: string; termId: string }>({
@@ -215,10 +235,26 @@ export const resultsApi = apiSlice.injectEndpoints({
     submitScoreSheet: builder.mutation<R<{ status: SheetStatus; allSubjectsIn: boolean }>, SheetArgs>({
       query: (a) => ({ url: `${base(a)}/arms/${a.armId}/sheets/${a.subjectId}/submit`, method: 'POST' }),
       invalidatesTags: ['Results'],
+      onQueryStarted: patchClassOnSuccess((v, _r, a) => {
+        const s = v.subjects.find((x) => x.id === a.subjectId);
+        if (s) {
+          s.status = 'SUBMITTED';
+          s.returnReason = null;
+        }
+      }),
     }),
     returnScoreSheet: builder.mutation<R<{ status: SheetStatus }>, SheetArgs & { reason: string }>({
       query: ({ reason, ...a }) => ({ url: `${base(a)}/arms/${a.armId}/sheets/${a.subjectId}/return`, method: 'POST', body: { reason } }),
       invalidatesTags: ['Results'],
+      onQueryStarted: patchClassOnSuccess((v, _r, a) => {
+        const s = v.subjects.find((x) => x.id === a.subjectId);
+        if (s) {
+          s.status = 'RETURNED';
+          s.returnReason = a.reason;
+        }
+        v.can.check = false;
+        v.can.release = false;
+      }),
     }),
     placeAssessment: builder.mutation<R<unknown>, { schoolId: string; assessmentId: string; columnKey: string | null }>({
       query: ({ schoolId, assessmentId, columnKey }) => ({
@@ -242,10 +278,21 @@ export const resultsApi = apiSlice.injectEndpoints({
     markClassChecked: builder.mutation<R<{ status: ClassStatus }>, ArmArgs>({
       query: (a) => ({ url: `${base(a)}/arms/${a.armId}/check`, method: 'POST' }),
       invalidatesTags: ['Results'],
+      onQueryStarted: patchClassOnSuccess((v) => {
+        v.status = 'CHECKED';
+        v.can.check = false;
+      }),
     }),
     releaseClass: builder.mutation<R<{ status: ClassStatus; students: number; visibleAt: string; scheduled: boolean }>, ArmArgs>({
       query: (a) => ({ url: `${base(a)}/arms/${a.armId}/release`, method: 'POST' }),
       invalidatesTags: ['Results'],
+      onQueryStarted: patchClassOnSuccess((v, res) => {
+        v.status = 'RELEASED';
+        v.releasedAt = res.data.visibleAt;
+        v.scheduled = res.data.scheduled;
+        v.can.check = false;
+        v.can.release = false;
+      }),
     }),
     releaseCheckedClasses: builder.mutation<R<{ released: number; failed: { armId: string; reason: string }[] }>, { schoolId: string; termId: string }>({
       query: (a) => ({ url: `${base(a)}/release-checked`, method: 'POST' }),
@@ -258,6 +305,11 @@ export const resultsApi = apiSlice.injectEndpoints({
     reopenClass: builder.mutation<R<{ status: ClassStatus }>, ArmArgs & { reason: string }>({
       query: ({ reason, ...a }) => ({ url: `${base(a)}/arms/${a.armId}/reopen`, method: 'POST', body: { reason } }),
       invalidatesTags: ['Results'],
+      onQueryStarted: patchClassOnSuccess((v, _r, a) => {
+        v.status = 'CHECKED';
+        v.reopenReason = a.reason;
+        v.can.reopen = false;
+      }),
     }),
     // PDFs come back as a temporary object URL: the store only holds plain values
     downloadClassCards: builder.query<string, ArmArgs>({
