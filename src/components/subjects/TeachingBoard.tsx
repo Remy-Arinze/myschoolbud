@@ -49,12 +49,10 @@ export function TeachingBoard({ schoolId, schoolType }: { schoolId: string; scho
   const [focusTeacher, setFocusTeacher] = useState<string | null>(null);
   const [sheetTeacher, setSheetTeacher] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (board && !board.levels.some((l) => l.id === levelId)) setLevelId(board.levels[0]?.id ?? '');
-  }, [board, levelId]);
-
-  const level = board?.levels.find((l) => l.id === levelId);
-  const levelBlocks = (board?.blocks ?? []).filter((b) => b.classLevelId === levelId);
+  // The picked class, or the first one until someone picks (also covers a class that was removed).
+  const level = board?.levels.find((l) => l.id === levelId) ?? board?.levels[0];
+  const activeLevelId = level?.id ?? '';
+  const levelBlocks = (board?.blocks ?? []).filter((b) => b.classLevelId === activeLevelId);
   const rows = useMemo(() => {
     if (!level) return [];
     const entries = planByLevel.get(level.id) ?? [];
@@ -110,7 +108,7 @@ export function TeachingBoard({ schoolId, schoolType }: { schoolId: string; scho
       <div className="flex flex-wrap items-center gap-3">
         <Segmented
           aria-label="Class"
-          value={levelId}
+          value={activeLevelId}
           onChange={(v) => {
             setLevelId(v);
             setOpen(null);
@@ -140,13 +138,7 @@ export function TeachingBoard({ schoolId, schoolType }: { schoolId: string; scho
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0">
-          {rows.length === 0 && !isPrimary ? (
-            <Empty
-              title={`${level?.name ?? 'This class'} has no subjects in its plan yet`}
-              body="Choose its subjects in the weekly plan first; then pick who teaches them here."
-              action={<Link href="/dashboard/school/subjects?view=plan" className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400">Open the weekly plan</Link>}
-            />
-          ) : (
+          {level && (
             <div className="overflow-x-auto rounded-2xl border border-light-border bg-white dark:border-white/10 dark:bg-dark-surface">
               <table className="w-full border-separate border-spacing-0 text-sm">
                 <thead>
@@ -162,11 +154,12 @@ export function TeachingBoard({ schoolId, schoolType }: { schoolId: string; scho
                   </tr>
                 </thead>
                 <tbody>
-                  {isPrimary && (
-                    <tr>
+                  <tr>
                       <td className="sticky left-0 z-10 border-b border-light-border bg-white px-4 py-3 dark:border-white/10 dark:bg-dark-surface">
-                        <div className="font-semibold text-light-text-primary dark:text-dark-text-primary">Class teacher</div>
-                        <div className="text-[11px] text-light-text-muted dark:text-dark-text-muted">Teaches every subject below unless you pick a specialist</div>
+                        <div className="font-semibold text-light-text-primary dark:text-dark-text-primary">{isPrimary ? 'Class teacher' : 'Form teacher'}</div>
+                        <div className="text-[11px] text-light-text-muted dark:text-dark-text-muted">
+                          {isPrimary ? 'Teaches every subject below unless you pick a specialist' : 'Looks after the class, checks its results and writes report-card comments'}
+                        </div>
                       </td>
                       {level!.arms.map((a) => {
                         const tid = model.classTeacherAt(a.id);
@@ -181,19 +174,27 @@ export function TeachingBoard({ schoolId, schoolType }: { schoolId: string; scho
                               isOpen={isOpen}
                               dimmed={!!focusTeacher && tid !== focusTeacher}
                               strong
-                              label={`Class teacher of ${level!.name} ${a.name}`}
+                              label={`${isPrimary ? 'Class' : 'Form'} teacher of ${level!.name} ${a.name}`}
                               onClick={(r) => setOpen(isOpen ? null : { armId: a.id, subjectId: null, anchor: r })}
                             />
                           </td>
                         );
                       })}
-                    </tr>
-                  )}
+                  </tr>
                   {rows.map((g) => (
                     <GroupRows key={g.kind} label={KIND_LABEL[g.kind] ?? g.kind} subjects={g.subjects} arms={level!.arms} model={model} focusTeacher={focusTeacher} open={open} onOpen={setOpen} />
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {level && rows.length === 0 && !isPrimary && (
+            <div className="mt-4">
+              <Empty
+                title={`${level.name} has no subjects in its plan yet`}
+                body="Choose its subjects in the weekly plan first; then pick who teaches them here. Form teachers can be set above now."
+                action={<Link href="/dashboard/school/subjects?view=plan" className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400">Open the weekly plan</Link>}
+              />
             </div>
           )}
           {levelBlocks.length > 0 && (
@@ -509,7 +510,8 @@ function TeacherPicker({
     let gain = 0;
     for (const id of targetArms) {
       if (subjectId === null) {
-        if (classTeacherAt(id) === teacherId) continue;
+        // A Secondary form teacher looks after the class; it adds no lessons.
+        if (!isPrimary || classTeacherAt(id) === teacherId) continue;
         for (const p of plan) if (!specialistAt(id, p.subjectId)) gain += p.periods;
       } else {
         if (teacherAt(id, subjectId) === teacherId) continue;
@@ -551,7 +553,7 @@ function TeacherPicker({
     );
   };
 
-  const title = subjectId === null ? 'Class teacher' : subject?.name ?? '';
+  const title = subjectId === null ? (isPrimary ? 'Class teacher' : 'Form teacher') : subject?.name ?? '';
   const periods = subjectId === null ? null : plan.find((p) => p.subjectId === subjectId)?.periods ?? 0;
 
   return (

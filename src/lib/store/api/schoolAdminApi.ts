@@ -3099,7 +3099,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       providesTags: ['TeachingBoard'],
     }),
     saveTeachingChanges: builder.mutation<
-      ResponseDto<{ saved: number; removed: number; newSubjectsForTeachers: number; classTeachers: number; skipped: number }>,
+      ResponseDto<{ saved: number; removed: number; newSubjectsForTeachers: number; classTeachers: number; skipped: number; lessonsMoved?: number; clashes?: number }>,
       {
         schoolId: string;
         schoolType: 'PRIMARY' | 'SECONDARY';
@@ -3109,7 +3109,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
     >({
       query: ({ schoolId, ...body }) => ({ url: `/schools/${schoolId}/timetable/teaching-board/changes`, method: 'POST', body }),
       // Teacher lists and subject cards show who teaches what.
-      invalidatesTags: ['TeachingBoard', 'Subject', 'TeacherSubject', 'TeacherWorkload', 'Class', 'School'],
+      invalidatesTags: ['TeachingBoard', 'Subject', 'TeacherSubject', 'TeacherWorkload', 'Class', 'School', 'Timetable'],
     }),
     updateTeacherLoad: builder.mutation<
       ResponseDto<{ updated: boolean }>,

@@ -23,9 +23,11 @@ const keyOf = (armId: string, subjectId: string) => `${armId}:${subjectId}`;
  * cell with no specialist falls back to the class teacher and counts toward their load.
  */
 export function useTeachingModel(schoolId: string, schoolType: SchoolKind, opts: { skip?: boolean } = {}) {
-  const { data, isLoading } = useGetTeachingBoardQuery({ schoolId, schoolType }, { skip: opts.skip });
+  // currentData, not data: after a section switch, data still holds the other section's board.
+  const { currentData, isFetching } = useGetTeachingBoardQuery({ schoolId, schoolType }, { skip: opts.skip });
+  const isLoading = isFetching && !currentData;
   const [saveMutation, { isLoading: isSaving }] = useSaveTeachingChangesMutation();
-  const board = data?.data;
+  const board = currentData?.data;
   const isPrimary = schoolType === 'PRIMARY';
 
   const [draft, setDraft] = useState<Record<string, string | null>>({});
@@ -198,9 +200,13 @@ export function useTeachingModel(schoolId: string, schoolType: SchoolKind, opts:
       const res = await saveMutation({ schoolId, schoolType, changes, classTeachers: classChanges }).unwrap();
       discard();
       const r = res.data;
-      toast.success(
-        `Saved${r.newSubjectsForTeachers ? `. ${r.newSubjectsForTeachers} subject${r.newSubjectsForTeachers === 1 ? '' : 's'} added to teachers' profiles` : ''}`,
-      );
+      const parts = ['Saved'];
+      if (r.lessonsMoved) parts.push(`${r.lessonsMoved} lesson${r.lessonsMoved === 1 ? '' : 's'} on the timetable moved to the new teacher${r.lessonsMoved === 1 ? '' : 's'}`);
+      if (r.newSubjectsForTeachers) parts.push(`${r.newSubjectsForTeachers} subject${r.newSubjectsForTeachers === 1 ? '' : 's'} added to teachers' profiles`);
+      toast.success(parts.join('. '));
+      if (r.clashes) {
+        toast(`${r.clashes} of those lesson${r.clashes === 1 ? ' now clashes' : 's now clash'} with another lesson the teacher has. Fix ${r.clashes === 1 ? 'it' : 'them'} on Timetables.`, { icon: '⚠️', duration: 8000 });
+      }
       return true;
     } catch (e: any) {
       toast.error(e?.data?.message || 'Could not save');
