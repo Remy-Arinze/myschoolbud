@@ -27,6 +27,9 @@ import {
   ListOrdered,
   ArrowLeft,
   Edit,
+  LayoutDashboard,
+  ClipboardCheck,
+  ClipboardList,
 } from 'lucide-react';
 import { 
   StudentReassignModal, 
@@ -57,6 +60,10 @@ import { getTerminology } from '@/lib/utils/terminology';
 import { AssignTeacherToClassModal } from '@/components/modals/AssignTeacherToClassModal';
 import { EditClassModal } from '@/components/modals/EditClassModal';
 import { ClassTeachingPanel } from '@/components/classes/ClassTeachingPanel';
+import { ClassHubOverview } from '@/components/classes/ClassHubOverview';
+import { RegisterSheet } from '@/components/attendance/RegisterSheet';
+import { ClassResults } from '@/components/results/ClassResults';
+import { Notice } from '@/components/results/kit';
 import { useGetClassTeachingQuery } from '@/lib/store/api/classesApi';
 import { FileUploadModal } from '@/components/modals/FileUploadModal';
 import { ShareRegistrationLinkModal } from '@/components/modals/ShareRegistrationLinkModal';
@@ -71,9 +78,9 @@ import { cn } from '@/lib/utils';
 import { ViewToggle } from '@/components/ui/ViewToggle';
 import { SectionTabs, TabPanel } from '@/components/ui/SectionTabs';
 
-type TabType = 'students' | 'teachers' | 'timetable' | 'resources' | 'curriculum';
+type TabType = 'overview' | 'students' | 'teachers' | 'register' | 'timetable' | 'results' | 'resources' | 'curriculum';
 
-const CLASS_DETAIL_TABS: TabType[] = ['students', 'teachers', 'timetable', 'resources', 'curriculum'];
+const CLASS_DETAIL_TABS: TabType[] = ['overview', 'students', 'teachers', 'register', 'timetable', 'results', 'resources', 'curriculum'];
 
 function parseClassDetailTab(value: string | null): TabType | null {
   if (value && CLASS_DETAIL_TABS.includes(value as TabType)) return value as TabType;
@@ -93,7 +100,7 @@ export default function ClassDetailPage() {
   const searchParams = useSearchParams();
   const classId = params.id as string;
   const tabFromUrl = parseClassDetailTab(searchParams.get('tab'));
-  const [activeTab, setActiveTab] = useState<TabType>(tabFromUrl ?? 'students');
+  const [activeTab, setActiveTab] = useState<TabType>(tabFromUrl ?? 'overview');
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [removeModal, setRemoveModal] = useState<{
     isOpen: boolean;
@@ -160,7 +167,7 @@ export default function ClassDetailPage() {
   }, [classData?.type, schoolType, router]);
 
   useEffect(() => {
-    setActiveTab(tabFromUrl ?? 'students');
+    setActiveTab(tabFromUrl ?? 'overview');
   }, [tabFromUrl]);
 
   const handleTabChange = useCallback(
@@ -244,23 +251,31 @@ export default function ClassDetailPage() {
   // Build tabs array - include Teachers tab only for SECONDARY schools
   // Must be defined before early returns to follow React hooks rules
   const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = useMemo(() => {
-    const baseTabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
-      { id: 'students', label: 'Students', icon: <Users className="h-4 w-4" /> },
-    ];
-
-    // Add Teachers tab for PRIMARY and SECONDARY schools
-    if (classData?.type === 'SECONDARY' || classData?.type === 'PRIMARY') {
-      baseTabs.push({ id: 'teachers', label: 'Teachers', icon: <GraduationCap className="h-4 w-4" /> });
+    const school = classData?.type === 'SECONDARY' || classData?.type === 'PRIMARY';
+    const baseTabs: { id: TabType; label: string; icon: React.ReactNode }[] = [];
+    // A Primary/Secondary class opens on how it is doing; its register and results sit beside it
+    if (school) baseTabs.push({ id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> });
+    baseTabs.push({ id: 'students', label: 'Students', icon: <Users className="h-4 w-4" /> });
+    if (school) {
+      baseTabs.push(
+        { id: 'teachers', label: 'Teachers', icon: <GraduationCap className="h-4 w-4" /> },
+        { id: 'register', label: 'Register', icon: <ClipboardCheck className="h-4 w-4" /> },
+      );
     }
-
+    baseTabs.push({ id: 'timetable', label: 'Timetable', icon: <Calendar className="h-4 w-4" /> });
+    if (school) baseTabs.push({ id: 'results', label: 'Results', icon: <ClipboardList className="h-4 w-4" /> });
     baseTabs.push(
-      { id: 'timetable', label: 'Timetable', icon: <Calendar className="h-4 w-4" /> },
       { id: 'resources', label: 'Resources', icon: <FileText className="h-4 w-4" /> },
       { id: 'curriculum', label: 'Curriculum', icon: <ListOrdered className="h-4 w-4" /> }
     );
 
     return baseTabs;
   }, [classData?.type]);
+
+  // Tertiary courses have no Overview, Register or Results: open on Students there
+  useEffect(() => {
+    if (classData && !tabs.some((t) => t.id === activeTab)) setActiveTab('students');
+  }, [classData, tabs, activeTab]);
 
   // Get class resources
   const { data: resourcesResponse, isLoading: isLoadingResources } = useGetClassResourcesQuery(
@@ -781,6 +796,25 @@ export default function ClassDetailPage() {
           )}
 
           {/* Teachers: form teacher and who teaches each subject (Primary and Secondary) */}
+          {activeTab === 'overview' && isArm && schoolId && (
+            <ClassHubOverview schoolId={schoolId} classId={classId} teaching={teachingResponse?.data} onTab={(t) => handleTabChange(t)} />
+          )}
+
+          {activeTab === 'register' && isArm && schoolId && <RegisterSheet schoolId={schoolId} classArmId={classId} />}
+
+          {activeTab === 'results' && isArm && schoolId && (
+            activeTerm?.id ? (
+              <ClassResults
+                schoolId={schoolId}
+                termId={activeTerm.id}
+                armId={classId}
+                onOpenSheet={(subjectId) => router.push(`/dashboard/school/results?term=${activeTerm.id}&arm=${classId}&subject=${subjectId}`)}
+              />
+            ) : (
+              <Notice>There is no running term, so there are no results to collect yet.</Notice>
+            )
+          )}
+
           {activeTab === 'teachers' && isArm && schoolId && (
             <PermissionGate
               resource={PermissionResource.CLASSES}
