@@ -8,6 +8,7 @@ import { FadeInUp } from '@/components/ui/FadeInUp';
 import { ArrowRight, Clock, CheckCircle, XCircle, Ban, School, Copy, Calendar, FileText, AlertCircle } from 'lucide-react';
 import { useGetMyStudentTransfersQuery } from '@/lib/store/api/schoolAdminApi';
 import { format } from 'date-fns';
+import { LeavingCodeCard } from '@/components/transfers/LeavingCodeCard';
 import toast from 'react-hot-toast';
 
 const getStatusColor = (status: string) => {
@@ -107,6 +108,11 @@ export default function StudentTransfersPage() {
             </p>
           </div>
         </FadeInUp>
+
+        {/* Graduated or left: the code for the next school (nothing shows for a student still in school) */}
+        <div className="mb-6">
+          <LeavingCodeCard />
+        </div>
 
         {/* Status Filter */}
         <Card className="mb-6">

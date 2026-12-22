@@ -27,6 +27,7 @@ type Issued = {
   studentId: string;
   studentName: string;
   expiresAt: string | null;
+  leaving?: boolean;
   guardians?: Array<{ name: string; relationship: string | null; phone: string | null; email: string | null }>;
 };
 
@@ -144,10 +145,15 @@ function IssueBody({ schoolId, schoolName }: { schoolId: string; schoolName?: st
     return () => clearTimeout(t);
   }, [q]);
   const [picked, setPicked] = useState<{ id: string; name: string; uid: string; cls?: string } | null>(null);
+  // Leavers (graduated, left, expelled) get a 12-month leaving code instead of a transfer code
+  const [who, setWho] = useState<'current' | 'left'>('current');
   const [reason, setReason] = useState('');
   const [issued, setIssued] = useState<Issued | null>(null);
   const [gate, setGate] = useState<FinanceGate | null>(null);
-  const { data, isFetching } = useGetStudentsQuery({ schoolId, page: 1, limit: 8, search: debounced || undefined }, { skip: !!picked || !debounced });
+  const { data, isFetching } = useGetStudentsQuery(
+    { schoolId, page: 1, limit: 8, search: debounced || undefined, status: who === 'left' ? 'left' : undefined },
+    { skip: !!picked || !debounced },
+  );
   const [generate, { isLoading }] = useGenerateTacMutation();
 
   const issue = async (financeOverrideReason?: string) => {
@@ -174,6 +180,7 @@ function IssueBody({ schoolId, schoolName }: { schoolId: string; schoolName?: st
             Code ready for {issued.studentName}
           </p>
           <p className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
+            {issued.leaving ? 'Leaving code. ' : ''}
             {issued.expiresAt ? `Works until ${formatDate(issued.expiresAt)}, once.` : 'Does not expire. Works once.'}
           </p>
         </div>
@@ -216,6 +223,16 @@ function IssueBody({ schoolId, schoolName }: { schoolId: string; schoolName?: st
         </div>
       ) : (
         <div>
+          <div className="mb-2">
+            <FilterChips<'current' | 'left'>
+              value={who}
+              onChange={setWho}
+              options={[
+                { value: 'current', label: 'In school now' },
+                { value: 'left', label: 'Graduated or left' },
+              ]}
+            />
+          </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--light-text-muted)]" />
             <input autoFocus className={`${fieldCls} pl-9`} placeholder="Search a student by name or number" value={q} onChange={(e) => setQ(e.target.value)} />

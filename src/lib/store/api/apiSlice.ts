@@ -129,15 +129,10 @@ const staggeredBaseQuery = retry(
   async (args: string | FetchArgs, api, extraOptions) => {
     const result = await baseQueryWithReauth(args, api, extraOptions);
     
-    // Fail immediately for these status codes — no point in retrying
-    if (
-      result.error?.status === 401 || 
-      result.error?.status === 403 || 
-      result.error?.status === 404 ||
-      result.error?.status === 400 ||
-      // Rate limited: retrying straight away only spends more of the budget that just ran out
-      result.error?.status === 429
-    ) {
+    // Fail immediately on any 4xx: the server has answered (a 409 conflict, a 422, a 429 rate limit...)
+    // and asking again only repeats the answer. Only network errors and 5xx are worth retrying.
+    const status = result.error?.status;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
       retry.fail(result.error);
     }
     
