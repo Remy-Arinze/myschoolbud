@@ -120,6 +120,8 @@ export interface AccountStatusCounts {
   pending: number;
   suspended: number;
   archived: number;
+  /** Students who have left the school (students list only) */
+  left?: number;
 }
 
 export interface StaffListMeta {
@@ -3614,7 +3616,7 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       invalidatesTags: (result, error, { schoolId }) => [{ type: 'School', id: schoolId }, 'Student'],
     }),
     // Get students list
-    getStudents: builder.query<ResponseDto<PaginatedResponse<StudentWithEnrollment>>, { schoolId: string; page?: number; limit?: number; schoolType?: string; search?: string; status?: 'active' | 'pending' | 'suspended' }>({
+    getStudents: builder.query<ResponseDto<PaginatedResponse<StudentWithEnrollment>>, { schoolId: string; page?: number; limit?: number; schoolType?: string; search?: string; status?: 'active' | 'pending' | 'suspended' | 'left' }>({
       query: ({ schoolId, ...params }) => {
         const queryParams = new URLSearchParams();
         if (params.page) queryParams.append('page', params.page.toString());

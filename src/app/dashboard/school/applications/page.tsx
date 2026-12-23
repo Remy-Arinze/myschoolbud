@@ -35,9 +35,10 @@ function AdmissionsContent() {
   const { schoolId, schoolName } = useSchoolId();
   const [sharing, setSharing] = useState(false);
   // Same arguments as the tabs use, so these counts share their cached requests
-  const { data: waitingApps } = useGetAdmissionApplicationsQuery({ schoolId: schoolId!, status: 'PENDING' }, { skip: !schoolId });
+  const { data: allApps } = useGetAdmissionApplicationsQuery({ schoolId: schoolId! }, { skip: !schoolId });
   const { data: waitingIn } = useGetIncomingTransfersQuery({ schoolId: schoolId!, status: 'APPROVED', page: 1, limit: 50 }, { skip: !schoolId });
-  const appCount = waitingApps?.data?.length ?? 0;
+  // Applications waiting on the school: new ones, and offers the family accepted (ready to enrol)
+  const appCount = (allApps?.data ?? []).filter((a: any) => a.status === 'PENDING' || a.status === 'OFFER_ACCEPTED').length;
   const inCount = waitingIn?.data?.transfers?.length ?? 0;
   const link = schoolId && typeof window !== 'undefined' ? `${window.location.origin}/admission/${schoolId}` : '';
 
@@ -73,7 +74,7 @@ function AdmissionsContent() {
       {!schoolId ? (
         <div className="h-64 animate-pulse rounded-xl bg-slate-100" />
       ) : tab === 'applications' ? (
-        <ApplicationsTab schoolId={schoolId} waitingCount={appCount} />
+        <ApplicationsTab schoolId={schoolId} />
       ) : tab === 'in' ? (
         <TransfersInTab schoolId={schoolId} />
       ) : (

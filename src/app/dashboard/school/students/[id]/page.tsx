@@ -17,6 +17,7 @@ import {
   TrendingUp,
   ChevronDown,
   ChevronRight,
+  LayoutDashboard,
 } from 'lucide-react';
 import {
   useGetStudentByIdQuery,
@@ -34,15 +35,16 @@ import { PermissionResource, PermissionType } from '@/hooks/usePermissions';
 import toast from 'react-hot-toast';
 import { LoisFocus } from '@/components/ai/LoisFocus';
 import { Segmented } from '@/components/ui/Segmented';
+import { StudentOverview } from '@/components/students/StudentOverview';
 import { StudentHero, StudentProfileTab, StudentHealthTab } from '@/components/students/StudentProfileView';
 
-type TabType = 'profile' | 'health' | 'grades' | 'transcript';
+type TabType = 'overview' | 'profile' | 'health' | 'grades' | 'transcript';
 
 export default function StudentDetailPage() {
   const params = useParams();
   const router = useRouter();
   const studentId = params.id as string;
-  const [activeTab, setActiveTab] = useState<TabType>('profile');
+  const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
 
   // Get school ID
@@ -73,6 +75,7 @@ export default function StudentDetailPage() {
   };
 
   const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
+    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
     { id: 'profile', label: 'Profile', icon: <User className="h-4 w-4" /> },
     { id: 'health', label: 'Health', icon: <Heart className="h-4 w-4" /> },
     { id: 'grades', label: 'Grades', icon: <Award className="h-4 w-4" /> },
@@ -435,6 +438,10 @@ export default function StudentDetailPage() {
 
         {/* Tab Content */}
         <FadeInUp key={activeTab} from={{ opacity: 0, y: 8 }} to={{ opacity: 1, y: 0 }} duration={0.25}>
+          {activeTab === 'overview' && schoolId && (
+            <StudentOverview schoolId={schoolId} studentId={studentId} name={`${student.firstName} ${student.lastName}`.trim()} />
+          )}
+
           {activeTab === 'profile' && <StudentProfileTab student={student} />}
 
           {activeTab === 'health' && (

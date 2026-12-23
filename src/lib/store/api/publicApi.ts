@@ -11,10 +11,22 @@ export interface PublicSchool {
 export interface ApplicationStatus {
   applicant: string;
   classLevel: string | null;
-  status: 'PENDING' | 'ACCEPTED' | 'DECLINED';
+  status: 'PENDING' | 'SCREENING' | 'OFFERED' | 'OFFER_ACCEPTED' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN';
   submittedAt: string;
   decidedAt: string | null;
   reason: string | null;
+  screening: { type: 'EXAM' | 'INTERVIEW' | null; at: string; venue: string | null; note: string | null } | null;
+  offer: {
+    className: string | null;
+    offeredAt: string;
+    expiresAt: string | null;
+    letter: string | null;
+    respondedAt: string | null;
+    canRespond: boolean;
+    expired: boolean;
+  } | null;
+  /** Application fee, when the school charges one */
+  fee: { amount: number; paidAt: string | null; canPay: boolean } | null;
   school: { id: string; name: string; logo: string | null; email: string | null; phone: string | null };
 }
 
@@ -67,6 +79,7 @@ export const publicApi = createApi({
       return baseUrl;
     })(),
   }),
+  tagTypes: ['ApplicationStatus'],
   endpoints: (builder) => ({
     getPublicSchools: builder.query<PublicSchool[], void>({
       query: () => '/public/schools',
@@ -134,6 +147,21 @@ export const publicApi = createApi({
     getApplicationStatus: builder.query<ApplicationStatus, string>({
       query: (token) => `/public/applications/${encodeURIComponent(token)}`,
       transformResponse: (response: ResponseDto<ApplicationStatus>) => response.data,
+      providesTags: ['ApplicationStatus'],
+    }),
+    /** Start paying the application fee: returns the Paystack page to send them to */
+    startApplicationFee: builder.mutation<ResponseDto<{ authorizationUrl: string; amount: number; fee: number; total: number }>, string>({
+      query: (token) => ({ url: `/public/applications/${encodeURIComponent(token)}/fee`, method: 'POST' }),
+    }),
+    /** Back from Paystack: the server checks with Paystack */
+    verifyApplicationFee: builder.mutation<ResponseDto<{ paid: boolean; paidAt: string | null }>, { token: string; reference: string }>({
+      query: ({ token, reference }) => ({ url: `/public/applications/${encodeURIComponent(token)}/fee/verify`, method: 'POST', body: { reference } }),
+      invalidatesTags: ['ApplicationStatus'],
+    }),
+    /** The family accepts or declines an offer of a place */
+    respondToOffer: builder.mutation<ResponseDto<{ status: string }>, { token: string; accept: boolean; note?: string }>({
+      query: ({ token, ...body }) => ({ url: `/public/applications/${encodeURIComponent(token)}/respond`, method: 'POST', body }),
+      invalidatesTags: ['ApplicationStatus'],
     }),
     submitAdmissionApplication: builder.mutation<ResponseDto<{ id: string; statusToken: string; status: string }>, { schoolId: string; application: any }>({
       query: ({ schoolId, application }) => ({
@@ -147,5 +175,8 @@ export const publicApi = createApi({
 
 export const { useGetPublicSchoolsQuery, useGetPlatformStatsQuery, useRegisterSchoolMutation, useGetPublicSchoolQuery, useGetAdmissionConfigQuery, useSubmitAdmissionApplicationMutation, useCheckSlugAvailableQuery, useLazyCheckSlugAvailableQuery, useGetPortalByHostQuery,
   useGetApplicationStatusQuery,
+  useRespondToOfferMutation,
+  useStartApplicationFeeMutation,
+  useVerifyApplicationFeeMutation,
 } = publicApi;
 

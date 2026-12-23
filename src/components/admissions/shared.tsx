@@ -39,6 +39,11 @@ const STATUS: Record<string, { label: string; cls: string; dot: string }> = {
   JOINED: { label: 'Moved', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200', dot: 'bg-emerald-500' },
   WITHDRAWN: { label: 'Withdrawn', cls: 'bg-slate-100 text-slate-500 ring-slate-200', dot: 'bg-slate-300' },
   EXPIRED: { label: 'Expired', cls: 'bg-rose-50 text-rose-700 ring-rose-200', dot: 'bg-rose-500' },
+  // Admission steps
+  NEW: { label: 'New', cls: 'bg-amber-50 text-amber-800 ring-amber-200', dot: 'bg-amber-500' },
+  SCREENING: { label: 'Exam or interview', cls: 'bg-sky-50 text-sky-800 ring-sky-200', dot: 'bg-sky-500' },
+  OFFERED: { label: 'Offer sent', cls: 'bg-violet-50 text-violet-700 ring-violet-200', dot: 'bg-violet-500' },
+  OFFER_ACCEPTED: { label: 'Offer accepted', cls: 'bg-teal-50 text-teal-700 ring-teal-200', dot: 'bg-teal-500' },
 };
 export type Badge = keyof typeof STATUS;
 

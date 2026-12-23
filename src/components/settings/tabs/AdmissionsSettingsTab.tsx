@@ -18,6 +18,9 @@ import {
   useSaveSection,
 } from '@/components/settings/kit';
 import { cn } from '@/lib/utils';
+import { TransitionLink } from '@/components/ui/PageTransition';
+import { useSchoolId } from '@/components/admissions/shared';
+import { useGetApplicationFeeAvailabilityQuery } from '@/lib/store/api/admissionStagesApi';
 
 type Field = NonNullable<AdmissionPolicy['formFields']>[number];
 type AdmissionsDraft = {
@@ -26,6 +29,20 @@ type AdmissionsDraft = {
   tacExpiryDays: number;
   transferPolicy: AdmissionPolicy['transferPolicy'];
   formFields: Field[];
+  offerValidDays: number;
+  /** '' means the default letter */
+  offerLetterTemplate: string;
+  applicationFee: number | null;
+};
+
+const FIELD_LABEL: Record<string, string> = {
+  parentName: 'parent’s name',
+  studentName: 'child’s full name',
+  studentFirstName: 'child’s first name',
+  className: 'class offered',
+  schoolName: 'school name',
+  session: 'session',
+  expiryDate: 'reply-by date',
 };
 
 /** Fields every application needs, whatever the school picks. */
@@ -55,11 +72,17 @@ export function AdmissionsSettingsTab() {
         tacExpiryDays: ap.tacExpiryDays ?? 30,
         transferPolicy: ap.transferPolicy ?? 'MANUAL_REVIEW',
         formFields: ap.formFields ?? [],
+        offerValidDays: ap.offerValidDays ?? 14,
+        offerLetterTemplate: ap.offerLetterTemplate ?? '',
+        applicationFee: ap.applicationFee ?? null,
       }
     : null;
   const { draft, set, dirty, reset } = useDraft(saved);
   const { save, saving } = useSaveSection('admissions', 'Admissions settings saved');
   const canEdit = useCanEditSettings();
+  const { schoolId } = useSchoolId();
+  const { currentData: feeAvail } = useGetApplicationFeeAvailabilityQuery(schoolId!, { skip: !schoolId });
+  const fee = feeAvail?.data;
 
   if (isLoading || !draft) return <PanelsSkeleton />;
 
@@ -117,6 +140,40 @@ export function AdmissionsSettingsTab() {
             </span>
           </SettingRow>
         )}
+        <SettingRow
+          label="Application fee"
+          hint={
+            !fee
+              ? 'Checking…'
+              : fee.reason === 'PLAN'
+                ? 'Charging an application fee online is part of Pro.'
+                : fee.reason === 'PAYOUT'
+                  ? 'Connect your payout account in Bursary and turn on online payments first.'
+                  : draft.applicationFee
+                    ? 'Families pay it online after applying, from their application page. It settles to your payout account; the processing charge is added on top for them.'
+                    : 'No fee: families apply for free.'
+          }
+        >
+          {fee?.available ? (
+            <NumberField
+              ariaLabel="Application fee"
+              disabled={!canEdit}
+              value={draft.applicationFee ?? 0}
+              min={0}
+              max={1000000}
+              unit="naira"
+              onChange={(v) => set({ applicationFee: v ? v : null })}
+            />
+          ) : fee?.reason === 'PLAN' ? (
+            <TransitionLink href="/dashboard/school/subscription" className="font-medium text-[var(--agora-blue)] hover:underline" style={text.small}>
+              See Pro
+            </TransitionLink>
+          ) : fee?.reason === 'PAYOUT' ? (
+            <TransitionLink href="/dashboard/school/bursary/settings" className="font-medium text-[var(--agora-blue)] hover:underline" style={text.small}>
+              Set up payouts
+            </TransitionLink>
+          ) : null}
+        </SettingRow>
       </RowsPanel>
 
       <Panel
@@ -148,6 +205,43 @@ export function AdmissionsSettingsTab() {
           })}
         </ul>
       </Panel>
+
+      <RowsPanel title="Offers of a place" description="When you send a family an offer from an application, before you enrol the child.">
+        <SettingRow label="Families have" hint="To accept or decline from their application page. You can change it on each offer.">
+          <NumberField ariaLabel="Days to answer an offer" disabled={!canEdit} value={draft.offerValidDays} min={1} max={90} unit="days" onChange={(v) => set({ offerValidDays: v ?? 14 })} />
+        </SettingRow>
+        <SettingRow
+          label="Offer letter"
+          stack
+          hint={
+            <>
+              Words in double braces are filled in for each child:{' '}
+              {(ap?.offerLetterFields ?? Object.keys(FIELD_LABEL)).map((f, i) => (
+                <span key={f}>
+                  {i > 0 && ', '}
+                  <code className="rounded bg-slate-100 px-1">{`{{${f}}}`}</code> {FIELD_LABEL[f] ?? ''}
+                </span>
+              ))}
+              .
+            </>
+          }
+        >
+          <textarea
+            aria-label="Offer letter"
+            disabled={!canEdit}
+            rows={12}
+            maxLength={8000}
+            className={cn(inputCls, 'min-h-[16rem] w-full font-[inherit] leading-relaxed')}
+            value={draft.offerLetterTemplate || ap?.defaultOfferLetter || ''}
+            onChange={(e) => set({ offerLetterTemplate: e.target.value === ap?.defaultOfferLetter ? '' : e.target.value })}
+          />
+          {draft.offerLetterTemplate && canEdit && (
+            <button type="button" className="mt-1 text-[var(--agora-blue)] hover:underline" style={text.small} onClick={() => set({ offerLetterTemplate: '' })}>
+              Go back to the standard letter
+            </button>
+          )}
+        </SettingRow>
+      </RowsPanel>
 
       <RowsPanel title="Transfers in" description="When a student from another Schoolbud school moves to yours with a transfer code.">
         <SettingRow label="New transfers" hint={transfer.hint} stack>

@@ -24,7 +24,7 @@ import { LoisFocus } from '@/components/ai/LoisFocus';
 import { ViewToggle, usePersistedView } from '@/components/ui/ViewToggle';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-type FilterType = 'all' | 'active' | 'pending' | 'suspended';
+type FilterType = 'all' | 'active' | 'pending' | 'suspended' | 'left';
 
 // Avatar component for students
 const StudentAvatar = ({
@@ -150,7 +150,7 @@ function StudentsPageContent() {
     const suspended = counts?.suspended ?? onPage('SUSPENDED');
 
     // With a status tab picked the server total is that tab's; "All" is the sum of the tabs.
-    return { total: filter === 'all' ? total : active + pending + suspended, active, pending, suspended };
+    return { total: filter === 'all' ? total : active + pending + suspended, active, pending, suspended, left: counts?.left ?? 0 };
   }, [students, pagination, filter]);
 
   // Filter students by status and search
@@ -183,6 +183,7 @@ function StudentsPageContent() {
     { id: 'active', label: 'Active', count: stats.active },
     { id: 'pending', label: 'Not set up', count: stats.pending },
     ...(stats.suspended > 0 ? [{ id: 'suspended' as FilterType, label: 'Suspended', count: stats.suspended }] : []),
+    ...(stats.left > 0 || filter === 'left' ? [{ id: 'left' as FilterType, label: 'Left', count: stats.left }] : []),
   ];
 
   const nothingYet = !isLoading && !!pagination && stats.total === 0 && !debouncedSearch;

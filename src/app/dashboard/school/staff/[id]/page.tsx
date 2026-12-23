@@ -29,6 +29,8 @@ import { PERMISSION_TYPE_INFO, resourceLabel } from '@/lib/constants/permission-
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { LoisFocus } from '@/components/ai/LoisFocus';
+import { useGetTeacherHubQuery } from '@/lib/store/api/studentHubApi';
+import { TeachingThisTerm, TeacherWeek, formClassRegisters } from '@/components/staff/TeacherTerm';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -84,6 +86,12 @@ export default function StaffDetailPage() {
     (c: any) => c.type === 'PRIMARY' || c.type === 'TERTIARY'
   );
   const timetableClasses = timetableClassesResponse?.data;
+  // Score sheets, scheme progress, the week and form-class registers, in one read
+  const { currentData: hubResponse } = useGetTeacherHubQuery(
+    { schoolId: schoolId!, teacherId: staffId },
+    { skip: !schoolId || !staffId || !isTeacher }
+  );
+  const hub = hubResponse?.data;
   const permissions = permissionsResponse?.data?.permissions || [];
   // Matches the backend rule in PermissionService: principal-tier admins have
   // permanent full access and no editable permission rows. Read the tier, since
@@ -120,8 +128,9 @@ export default function StaffDetailPage() {
   const fullName = `${staff?.firstName ?? ''} ${staff?.lastName ?? ''}`.trim();
   const roleLabel = staff?.role ? staff.role.charAt(0).toUpperCase() + staff.role.slice(1) : isAdmin ? 'Administrator' : 'Teacher';
   const accountStatus = staff?.user?.accountStatus ?? (staff?.status === 'active' ? 'ACTIVE' : 'SHADOW');
-  const teachingCount = timetableClasses?.totalClasses ?? 0;
-  const periodsCount = timetableClasses?.totalPeriods ?? 0;
+  // Every section's timetable (the older count covers Secondary only)
+  const teachingCount = hub ? new Set(hub.classes.map((c) => c.armId)).size : timetableClasses?.totalClasses ?? 0;
+  const periodsCount = hub ? hub.timetable.lessonsPerWeek : timetableClasses?.totalPeriods ?? 0;
   const loadingTeaching = isLoadingClasses || isLoadingTimetableClasses;
 
   if (isLoading) {
@@ -262,7 +271,9 @@ export default function StaffDetailPage() {
 
             {/* What they teach */}
             <Panel delay={0.18} title="Teaching this term" hint={timetableClasses?.classes?.length ? 'From the timetable' : undefined}>
-              {loadingTeaching ? (
+              {hub && hub.classes.length > 0 ? (
+                <TeachingThisTerm hub={hub} />
+              ) : loadingTeaching ? (
                 <RowsSkeleton />
               ) : (timetableClasses?.classes?.length ?? 0) === 0 ? (
                 <Empty>
@@ -291,6 +302,12 @@ export default function StaffDetailPage() {
               )}
             </Panel>
 
+            {hub && hub.timetable.days.length > 0 && (
+              <Panel delay={0.2} title="Their week" hint={`${hub.timetable.lessonsPerWeek} lessons`}>
+                <TeacherWeek hub={hub} />
+              </Panel>
+            )}
+
             {teacherClasses.length > 0 && (
               <Panel delay={0.22} title="Form class">
                 <ul>
@@ -302,6 +319,10 @@ export default function StaffDetailPage() {
                           <span className="flex-1 font-medium">{c.name}</span>
                           <span className="text-[var(--light-text-muted)]" style={{ fontSize: 'var(--text-small)' }}>
                             {a?.isPrimary ? 'Form teacher' : 'Assistant'} · {c.studentsCount || 0} students
+                            {(() => {
+                              const reg = formClassRegisters(hub?.formClasses.find((f) => f.armId === c.id));
+                              return reg ? <> · {reg}</> : null;
+                            })()}
                           </span>
                           <ChevronRight className="h-4 w-4 text-[var(--light-text-muted)] transition-transform group-hover:translate-x-0.5" />
                         </Link>

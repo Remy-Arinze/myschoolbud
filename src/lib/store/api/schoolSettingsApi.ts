@@ -74,6 +74,13 @@ export interface AdmissionPolicy {
   applicationsOpen: boolean;
   applicationDeadline?: string | null;
   tacExpiryDays: number;
+  /** Offer letter wording with {{placeholders}}; null uses the default */
+  offerLetterTemplate?: string | null;
+  offerValidDays?: number;
+  /** Naira, paid online after applying; null = none */
+  applicationFee?: number | null;
+  defaultOfferLetter?: string;
+  offerLetterFields?: string[];
   transferPolicy: 'MANUAL_REVIEW' | 'AUTO_ACCEPT' | 'DISABLED';
   formFields?: Array<{ key: string; label: string; required: boolean; visible: boolean }> | null;
   documentRequirements?: Array<{ key: string; label: string; required: boolean; description?: string }> | null;
