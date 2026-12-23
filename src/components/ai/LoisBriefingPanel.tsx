@@ -10,7 +10,8 @@ import {
 } from '@/lib/store/api/aiApi';
 import { cn } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
-import { evidenceLines, insightListHref, insightListLabel, LOIS_INSIGHT_TYPE_LABEL } from './loisInsightUi';
+import { evidenceLines, insightListHref, insightListLabel, LOIS_INSIGHT_TYPE_LABEL, STUDENT_SAFETY_INSIGHT } from './loisInsightUi';
+import { BudSafetyReport } from './BudSafetyReport';
 
 function severityLabel(severity: string) {
   if (severity === 'critical') return 'Urgent';
@@ -19,6 +20,28 @@ function severityLabel(severity: string) {
 }
 
 function BriefingReport({
+  insight,
+  schoolId,
+  onAsk,
+  onOpenList,
+}: {
+  insight: LoisInsightDto;
+  schoolId: string;
+  onAsk?: (prompt: string, insight: LoisInsightDto) => void;
+  onOpenList?: () => void;
+}) {
+  if (insight.type === STUDENT_SAFETY_INSIGHT) {
+    // A child's own words: the whole report is here, and it is never sent into a Lois chat
+    return (
+      <div className="px-3 pb-3">
+        <BudSafetyReport insight={insight} schoolId={schoolId} size="lois" />
+      </div>
+    );
+  }
+  return <StandardReport insight={insight} onAsk={onAsk} onOpenList={onOpenList} />;
+}
+
+function StandardReport({
   insight,
   onAsk,
   onOpenList,
@@ -192,7 +215,7 @@ export function LoisBriefingPanel({
         </button>
         {expandedId === current.id ? (
           <div className="mt-2 rounded-lg border border-[var(--light-border)] dark:border-[var(--dark-border)] overflow-hidden">
-            <BriefingReport insight={current} onAsk={onAsk} onOpenList={onOpenList} />
+            <BriefingReport insight={current} schoolId={schoolId} onAsk={onAsk} onOpenList={onOpenList} />
           </div>
         ) : null}
       </div>
@@ -243,7 +266,7 @@ export function LoisBriefingPanel({
                   </span>
                 </div>
               </button>
-              {open ? <BriefingReport insight={insight} onAsk={onAsk} onOpenList={onOpenList} /> : null}
+              {open ? <BriefingReport insight={insight} schoolId={schoolId} onAsk={onAsk} onOpenList={onOpenList} /> : null}
             </li>
           );
         })}

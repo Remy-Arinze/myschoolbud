@@ -332,6 +332,7 @@ export const aiApi = apiSlice.injectEndpoints({
         >({
             query: ({ schoolId, insightId }) =>
                 `/schools/${schoolId}/ai/insights/${insightId}`,
+            providesTags: ['LoisInsights'],
         }),
         markLoisInsightRead: builder.mutation<
             { success: boolean; data: LoisInsightDto },

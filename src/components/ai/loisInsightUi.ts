@@ -5,7 +5,11 @@ export const LOIS_INSIGHT_TYPE_LABEL: Record<string, string> = {
   ATTENDANCE_RISK: 'Attendance',
   FEE_ARREARS: 'Fees',
   ADMISSIONS_BACKLOG: 'Admissions',
+  STUDENT_SAFETY: 'From Bud',
 };
+
+/** Bud's safety reports: the card shows the whole report itself, never a Lois chat. */
+export const STUDENT_SAFETY_INSIGHT = 'STUDENT_SAFETY';
 
 export type LoisEvidenceLine = {
   label: string;
@@ -139,6 +143,7 @@ function isGenericSowHref(href: string): boolean {
 }
 
 export function insightListLabel(type: string): string {
+  if (type === STUDENT_SAFETY_INSIGHT) return 'Open student';
   return type === 'SOW_GAP' ? 'Open week' : 'Open list';
 }
 

@@ -1,16 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
-import { useGetLoisInsightsQuery } from '@/lib/store/api/aiApi';
+import { useGetLoisInsightQuery, useGetLoisInsightsQuery, useMarkLoisInsightReadMutation } from '@/lib/store/api/aiApi';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { LoisInsightDto } from '@/lib/store/api/aiApi';
 import { useLoisWorkspaceOptional } from './LoisWorkspace';
 import { LoisOrb } from './LoisOrb';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
-import { insightListHref, insightListLabel, LOIS_INSIGHT_TYPE_LABEL } from './loisInsightUi';
+import { insightListHref, insightListLabel, LOIS_INSIGHT_TYPE_LABEL, STUDENT_SAFETY_INSIGHT } from './loisInsightUi';
+import { BudSafetyReport } from './BudSafetyReport';
 
 export function useUnreadLoisInsightCount(schoolId?: string) {
   const { data } = useGetLoisInsightsQuery(
@@ -18,6 +20,50 @@ export function useUnreadLoisInsightCount(schoolId?: string) {
     { skip: !schoolId },
   );
   return (data?.data ?? []).filter((insight) => insight.unread).length;
+}
+
+/** Opens a Bud safety report from a link (the alert email and the bell use ?budSafety=<id>). */
+function BudSafetyParamInner({ onOpen }: { onOpen: (id: string) => void }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const id = params.get('budSafety');
+  useEffect(() => {
+    if (!id) return;
+    onOpen(id);
+    const next = new URLSearchParams(params.toString());
+    next.delete('budSafety');
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [id, onOpen, params, pathname, router]);
+  return null;
+}
+
+/**
+ * A Bud safety report in a pop-up on the Overview. Works on every plan, with or without Lois,
+ * and marks the report read for this person.
+ */
+function useBudSafetyModal(schoolId: string, insights: LoisInsightDto[]) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [markRead] = useMarkLoisInsightReadMutation();
+  const listed = openId ? insights.find((i) => i.id === openId) : undefined;
+  const { data: fetched } = useGetLoisInsightQuery({ schoolId, insightId: openId || '' }, { skip: !openId || !!listed });
+  const insight = listed ?? fetched?.data;
+  useEffect(() => {
+    if (insight?.unread) void markRead({ schoolId, insightId: insight.id });
+  }, [insight?.id, insight?.unread, markRead, schoolId]);
+  const open = useCallback((id: string) => setOpenId(id), []);
+  const element = (
+    <>
+      <Suspense fallback={null}>
+        <BudSafetyParamInner onOpen={open} />
+      </Suspense>
+      <Modal isOpen={!!openId && !!insight} onClose={() => setOpenId(null)} title={insight?.title ?? 'From Bud'} size="lg">
+        {insight ? <BudSafetyReport insight={insight} schoolId={schoolId} /> : null}
+      </Modal>
+    </>
+  );
+  return { open, isOpen: !!openId, element };
 }
 
 function BriefItem({
@@ -62,7 +108,7 @@ function BriefItem({
           style={{ fontSize: 'var(--text-small)' }}
           onClick={() => onOpenBriefing(insight.id)}
         >
-          {insight.unread ? 'Read briefing' : 'Open in Lois'}
+          {insight.type === STUDENT_SAFETY_INSIGHT ? 'Read report' : insight.unread ? 'Read briefing' : 'Open in Lois'}
         </button>
         {listHref ? (
           <Link
@@ -130,6 +176,7 @@ function LoisNoticedReel({ schoolId }: { schoolId: string }) {
   const reduce = useReducedMotion();
   const count = insights.length;
   const current = count ? insights[Math.min(index, count - 1)] : null;
+  const safety = useBudSafetyModal(schoolId, insights);
 
   const go = useCallback(
     (next: number, d: 1 | -1) => {
@@ -142,14 +189,15 @@ function LoisNoticedReel({ schoolId }: { schoolId: string }) {
 
   // Advance after the bar fills. Keyed on index so a jump restarts the timer.
   useEffect(() => {
-    if (count < 2 || paused || expanded || reduce) return;
+    if (count < 2 || paused || expanded || safety.isOpen || reduce) return;
     const t = window.setTimeout(() => go(index + 1, 1), REEL_MS);
     return () => window.clearTimeout(t);
-  }, [count, paused, expanded, reduce, index, go]);
+  }, [count, paused, expanded, safety.isOpen, reduce, index, go]);
 
   const openBriefing = (id: string) => {
     setExpanded(false);
-    workspace?.openBriefing(id);
+    if (insights.find((i) => i.id === id)?.type === STUDENT_SAFETY_INSIGHT) safety.open(id);
+    else workspace?.openBriefing(id);
   };
   const listHref = current ? insightListHref(current) : null;
 
@@ -273,7 +321,7 @@ function LoisNoticedReel({ schoolId }: { schoolId: string }) {
                   className="group inline-flex items-center gap-1.5 rounded-full bg-[var(--agora-blue)] px-4 py-2 font-medium text-white transition-colors hover:bg-[color-mix(in_srgb,var(--agora-blue)_88%,black)]"
                   style={{ fontSize: 'var(--text-small)' }}
                 >
-                  {current.unread ? 'Read briefing' : 'Open in Lois'}
+                  {current.type === STUDENT_SAFETY_INSIGHT ? 'Read report' : current.unread ? 'Read briefing' : 'Open in Lois'}
                   <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </button>
                 {listHref && (
@@ -310,6 +358,7 @@ function LoisNoticedReel({ schoolId }: { schoolId: string }) {
           ))}
         </ul>
       </Modal>
+      {safety.element}
     </section>
   );
 }
