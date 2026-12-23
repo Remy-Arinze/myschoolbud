@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { useSelector } from 'react-redux';
+import type { RootState } from '@/lib/store/store';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FadeInUp } from '@/components/ui/FadeInUp';
 import { FileText, Download, X, Loader2, AlertCircle, Upload, File, Image as ImageIcon, FileSpreadsheet, Presentation } from 'lucide-react';
 import {
-  useGetMyStudentResourcesQuery,
   useGetMyStudentPersonalResourcesQuery,
   useUploadPersonalResourceMutation,
   useDeletePersonalResourceMutation,
@@ -16,6 +17,8 @@ import {
 } from '@/lib/store/api/schoolAdminApi';
 import { FileUploadModal } from '@/components/modals/FileUploadModal';
 import { safeDownload } from '@/lib/utils/download';
+import { ClassResourcesPanel } from '@/components/resources/ClassResourcesPanel';
+import { useGetClassResourceListQuery } from '@/lib/store/api/classResourcesApi';
 import toast from 'react-hot-toast';
 
 type ResourceType = 'class' | 'personal';
@@ -23,18 +26,19 @@ type ResourceType = 'class' | 'personal';
 export default function StudentResourcesPage() {
   const [activeTab, setActiveTab] = useState<ResourceType>('class');
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const token = useSelector((state: RootState) => state.auth.token);
 
   // Get student's school and classes
-  const { data: schoolResponse } = useGetMyStudentSchoolQuery();
-  const { data: classesResponse } = useGetMyStudentClassesQuery();
+  const { data: schoolResponse, isLoading: loadingSchool } = useGetMyStudentSchoolQuery();
+  const { data: classesResponse, isLoading: loadingClasses } = useGetMyStudentClassesQuery();
   const schoolId = schoolResponse?.data?.id;
   const classes = classesResponse?.data || [];
   const classData = useMemo(() => classes[0] || null, [classes]);
 
-  // Get class resources - backend automatically filters by student's enrolled classes/classArms
-  const { data: classResourcesResponse, isLoading: isLoadingClassResources } = useGetMyStudentResourcesQuery(
-    {},
-    { skip: !classData } // Skip until we know student is enrolled
+  // Class resources (files, links, videos), the arm's own and its whole level's
+  const { data: classResourcesResponse } = useGetClassResourceListQuery(
+    { schoolId: schoolId!, classId: classData?.id },
+    { skip: !schoolId || !classData?.id }
   );
   const classResources = classResourcesResponse?.data;
 
@@ -67,47 +71,17 @@ export default function StudentResourcesPage() {
     toast.success('Resource uploaded successfully');
   };
 
-  const handleDownload = async (resource: any, isPersonal: boolean) => {
+  // Personal files download signed in (class files download from the class panel)
+  const handleDownload = async (resource: any) => {
     try {
-      const baseUrl = (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_URL) || 'http://localhost:4000/api';
-      let downloadUrl: string;
-
-      if (isPersonal) {
-        downloadUrl = `${baseUrl}/students/me/personal-resources/${resource.id}/download`;
-      } else {
-        if (schoolId && classData?.id) {
-          downloadUrl = `${baseUrl}/schools/${schoolId}/classes/${classData.id}/resources/${resource.id}/download`;
-        } else {
-          toast.error('Unable to download resource');
-          return;
-        }
-      }
-
-
-      // Get auth token from localStorage
-      const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') || localStorage.getItem('token') : null;
-
-      if (token) {
-        // For authenticated downloads, we need to fetch and create a blob
-        const response = await fetch(downloadUrl, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error('Failed to download resource');
-        }
-
-        const blob = await response.blob();
-        const fileName = resource.name || resource.fileName || 'resource';
-        safeDownload(blob, fileName);
-      } else {
-        // Fallback to direct link in new tab if no token (less secure but keeps functionality)
-        window.open(downloadUrl, '_blank');
-      }
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+      const response = await fetch(`${baseUrl}/students/me/personal-resources/${resource.id}/download`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) throw new Error('Could not download this file');
+      safeDownload(await response.blob(), resource.name || resource.fileName || 'resource');
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to download resource');
+      toast.error(error?.message || 'Could not download this file');
     }
   };
 
@@ -201,67 +175,17 @@ export default function StudentResourcesPage() {
           </CardHeader>
           <CardContent>
             {activeTab === 'class' ? (
-              isLoadingClassResources || classResources === undefined ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-8 w-8 text-light-text-muted dark:text-dark-text-muted animate-spin" />
-                </div>
-              ) : classResources.length > 0 ? (
-                <div className="space-y-3">
-                  {classResources.map((resource: any) => (
-                    <FadeInUp key={resource.id} from={{ opacity: 0, y: 10 }} to={{ opacity: 1, y: 0 }} duration={0.4} className="border border-light-border dark:border-dark-border rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-[var(--dark-hover)] transition-colors">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4 flex-1 min-w-0">
-                          <div className="text-2xl flex-shrink-0">
-                            {getFileIcon(resource.fileType)}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <h3 className="font-semibold text-light-text-primary dark:text-dark-text-primary truncate">
-                              {resource.title || resource.name}
-                            </h3>
-                            {resource.description && (
-                              <p className="text-sm text-light-text-secondary dark:text-dark-text-secondary truncate mt-1">
-                                {resource.description}
-                              </p>
-                            )}
-                            <div className="flex items-center gap-3 mt-2 text-xs text-light-text-muted dark:text-dark-text-muted">
-                              <span>{resource.fileType}</span>
-                              <span>•</span>
-                              <span>{formatFileSize(resource.fileSize || 0)}</span>
-                              <span>•</span>
-                              <span>{new Date(resource.createdAt).toLocaleDateString()}</span>
-                              {resource.uploadedByName && (
-                                <>
-                                  <span>•</span>
-                                  <span className="text-light-text-secondary dark:text-dark-text-secondary">
-                                    By {resource.uploadedByName}
-                                  </span>
-                                </>
-                              )}
-                              {resource.class && (
-                                <>
-                                  <span>•</span>
-                                  <span>From: {resource.class.name}</span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDownload(resource, false)}
-                        >
-                          <Download className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </FadeInUp>
-                  ))}
+              schoolId && classData?.id ? (
+                <ClassResourcesPanel schoolId={schoolId} classId={classData.id} canAdd={false} />
+              ) : loadingSchool || loadingClasses ? (
+                <div className="flex justify-center py-12">
+                  <Loader2 className="h-6 w-6 animate-spin text-light-text-muted dark:text-dark-text-muted" />
                 </div>
               ) : (
                 <div className="text-center py-12">
                   <FileText className="h-12 w-12 text-light-text-muted dark:text-dark-text-muted mx-auto mb-4" />
                   <p className="text-light-text-secondary dark:text-dark-text-secondary">
-                    No class resources available
+                    You are not in a class yet, so there are no class resources.
                   </p>
                 </div>
               )
@@ -296,7 +220,7 @@ export default function StudentResourcesPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleDownload(resource, true)}
+                          onClick={() => handleDownload(resource)}
                         >
                           <Download className="h-4 w-4" />
                         </Button>
