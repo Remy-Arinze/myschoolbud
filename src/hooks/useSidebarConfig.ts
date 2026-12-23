@@ -34,6 +34,7 @@ import {
   Wallet,
   ClipboardList,
   ClipboardCheck,
+  ListChecks,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -126,6 +127,7 @@ export function useSidebarConfig(): {
       baseItems.push(
         { label: currentType === 'TERTIARY' ? 'Courses' : 'Subjects', href: '/dashboard/school/subjects', icon: BookMarked, permission: PermissionResource.SUBJECTS },
         { label: 'Timetables', href: '/dashboard/school/timetables', icon: Clock, permission: PermissionResource.TIMETABLES },
+        { label: 'Scheme of work', href: '/dashboard/school/scheme-of-work', icon: ListChecks, permission: PermissionResource.SCHEME_OF_WORK, schoolTypes: ['PRIMARY', 'SECONDARY'] },
         { label: 'Results', href: '/dashboard/school/results', icon: ClipboardList, permission: PermissionResource.GRADES },
         { label: 'Attendance', href: '/dashboard/school/attendance', icon: ClipboardCheck, permission: PermissionResource.STUDENTS, schoolTypes: ['PRIMARY', 'SECONDARY'] },
         { label: 'Calendar', href: '/dashboard/school/calendar', icon: Calendar, permission: PermissionResource.EVENTS },

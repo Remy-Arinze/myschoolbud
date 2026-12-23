@@ -266,7 +266,7 @@ export default function ClassDetailPage() {
     if (school) baseTabs.push({ id: 'results', label: 'Results', icon: <ClipboardList className="h-4 w-4" /> });
     baseTabs.push(
       { id: 'resources', label: 'Resources', icon: <FileText className="h-4 w-4" /> },
-      { id: 'curriculum', label: 'Curriculum', icon: <ListOrdered className="h-4 w-4" /> }
+      { id: 'curriculum', label: 'Scheme of work', icon: <ListOrdered className="h-4 w-4" /> }
     );
 
     return baseTabs;
@@ -974,7 +974,7 @@ export default function ClassDetailPage() {
               <CardHeader>
                 <div className="flex items-center gap-3">
                   <ListOrdered className="h-6 w-6 text-orange-600 dark:text-orange-400" />
-                  <CardTitle>Curriculum / Scheme of Work</CardTitle>
+                  <CardTitle>Scheme of work</CardTitle>
                 </div>
               </CardHeader>
               <CardContent>
@@ -996,7 +996,7 @@ export default function ClassDetailPage() {
                     <p className="text-light-text-secondary dark:text-dark-text-secondary">
                       {!activeTerm?.id
                         ? 'No active term. Please set up an academic session first.'
-                        : 'Unable to load curriculum data.'}
+                        : 'Unable to load the schemes of work.'}
                     </p>
                   </div>
                 )}

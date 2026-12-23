@@ -30,7 +30,7 @@ import {
   type WeekStatus,
   type CurriculumItem,
 } from '@/lib/store/api/schoolAdminApi';
-import { useCurriculum } from '@/hooks/useCurriculum';
+import { useSetSchemeStatusMutation } from '@/lib/store/api/schemeCoverageApi';
 import { cn } from '@/lib/utils';
 import { toast } from 'react-hot-toast';
 
@@ -69,13 +69,6 @@ export function CurriculumDetailModal({
   const currentWeekRef = useRef<HTMLDivElement | null>(null);
   const didScrollToCurrent = useRef(false);
 
-  const {
-    handleMarkWeekComplete,
-    handleMarkWeekInProgress,
-    handleSubmit,
-    isMutating,
-  } = useCurriculum({ schoolId });
-
   const { data: curriculumData, isLoading: isLoadingCurriculum, refetch: refetchCurriculum } =
     useGetCurriculumByIdQuery(
       { schoolId, curriculumId },
@@ -89,6 +82,7 @@ export function CurriculumDetailModal({
     );
 
   const [replaceSchemeWeeks, { isLoading: isSavingWeeks }] = useReplaceSchemeWeeksMutation();
+  const [setSchemeStatus, { isLoading: isPublishing }] = useSetSchemeStatusMutation();
 
   const { data: activeSessionResponse } = useGetActiveSessionQuery(
     { schoolId, schoolType: schoolType || undefined },
@@ -210,27 +204,20 @@ export function CurriculumDetailModal({
     }
   }, [isOpen, curriculumId]);
 
-  const handleMarkComplete = async (weekNumber: number) => {
-    setMarkingWeek(weekNumber);
-    await handleMarkWeekComplete(curriculumId, weekNumber, notes || undefined, classId);
-    setMarkingWeek(null);
-    setNotes('');
-    refetch();
-    onUpdate?.();
-  };
-
-  const handleStartWeek = async (weekNumber: number) => {
-    setMarkingWeek(weekNumber);
-    await handleMarkWeekInProgress(curriculumId, weekNumber, classId);
-    setMarkingWeek(null);
-    refetch();
-    onUpdate?.();
-  };
-
+  // Old teacher-written curricula were retired in Phase 5: only schemes are approved and published here
   const handleSubmitForApproval = async () => {
-    await handleSubmit(curriculumId);
-    refetch();
-    onUpdate?.();
+    if (isScheme) {
+      // Schemes: the admin approving is the approval. Publish straight after so teachers see it.
+      try {
+        if (curriculum?.status === 'DRAFT') await setSchemeStatus({ schoolId, schemeId: curriculumId, status: 'APPROVED' }).unwrap();
+        await setSchemeStatus({ schoolId, schemeId: curriculumId, status: 'PUBLISHED' }).unwrap();
+        toast.success('Published. Teachers can now see this scheme.');
+      } catch (e: any) {
+        toast.error(e?.data?.message || 'Could not publish the scheme');
+      }
+      refetch();
+      onUpdate?.();
+    }
   };
 
   const getWeekStatusIcon = (status: WeekStatus) => {
@@ -544,47 +531,6 @@ export function CurriculumDetailModal({
                       </div>
                     )}
 
-                    {canEdit && item.status !== 'COMPLETED' && item.status !== 'SKIPPED' && (
-                      <div className="flex items-center gap-3 pt-2 border-t border-light-border dark:border-dark-border">
-                        {item.status === 'PENDING' && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleStartWeek(weekNumber)}
-                            disabled={isMarking}
-                          >
-                            <Play className="h-4 w-4 mr-1.5" />
-                            Start Teaching
-                          </Button>
-                        )}
-                        {item.status === 'IN_PROGRESS' && (
-                          <div className="flex-1 flex items-center gap-2">
-                            <input
-                              type="text"
-                              placeholder="Add notes (optional)"
-                              value={notes}
-                              onChange={(e) => setNotes(e.target.value)}
-                              className="flex-1 px-3 py-1.5 text-sm border border-light-border dark:border-dark-border rounded-lg bg-[var(--light-input)] dark:bg-[var(--dark-input)]"
-                            />
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() => handleMarkComplete(weekNumber)}
-                              disabled={isMarking}
-                            >
-                              {isMarking ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <>
-                                  <Check className="h-4 w-4 mr-1.5" />
-                                  Mark Complete
-                                </>
-                              )}
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </div>
                 )}
               </div>
@@ -619,10 +565,10 @@ export function CurriculumDetailModal({
                 Edit scheme
               </Button>
             )}
-            {curriculum.status === 'DRAFT' && canEdit && (
-              <Button variant="primary" size="sm" className="h-8 px-3" onClick={handleSubmitForApproval} disabled={isMutating}>
+            {canEdit && isScheme && (curriculum.status === 'DRAFT' || curriculum.status === 'APPROVED') && (
+              <Button variant="primary" size="sm" className="h-8 px-3" onClick={handleSubmitForApproval} disabled={isPublishing}>
                 <Send className="h-3.5 w-3.5" />
-                Submit for Approval
+                {curriculum.status === 'DRAFT' ? 'Approve and publish' : 'Publish'}
               </Button>
             )}
             {curriculum.status === 'REJECTED' && curriculum.rejectionReason && (

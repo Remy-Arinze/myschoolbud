@@ -157,11 +157,11 @@ export function SubjectCurriculumList({
   const handleDeleteScheme = async (schemeId: string) => {
     try {
       await deleteScheme({ schoolId, schemeId, classLevelId }).unwrap();
-      toast.success('Curriculum removed successfully.');
+      toast.success('Scheme removed.');
       refetchSchemes();
       setViewCurriculumId(null);
     } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to remove curriculum');
+      toast.error(err?.data?.message || 'Could not remove the scheme');
     }
   };
 
@@ -183,7 +183,7 @@ export function SubjectCurriculumList({
           <AlertCircle className="h-8 w-8 text-red-600 dark:text-red-400" />
         </div>
         <h3 className="text-lg font-semibold text-light-text-primary dark:text-dark-text-primary mb-2" style={{ fontSize: 'var(--text-section-title)' }}>
-          Couldn't load curriculum
+          Couldn't load the schemes of work
         </h3>
         <p className="text-light-text-secondary dark:text-dark-text-secondary mb-6 max-w-md mx-auto" style={{ fontSize: 'var(--text-body)' }}>
           Something went wrong while loading subjects for this class. Please try again.
@@ -210,7 +210,7 @@ export function SubjectCurriculumList({
           </div>
           {/* Using a smaller font size variable as requested */}
           <h2 className="text-2xl font-black text-light-text-primary dark:text-dark-text-primary font-heading tracking-tight leading-tight">
-            Class Curriculum
+            Schemes of work
           </h2>
           <p className="mt-2 text-xs font-medium text-light-text-secondary dark:text-dark-text-secondary max-w-lg leading-relaxed">
             Manage subject-specific week-by-week strategy for students and teachers.

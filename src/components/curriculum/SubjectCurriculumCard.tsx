@@ -232,7 +232,7 @@ export function SubjectCurriculumCard({
             <div className="h-7 w-7 rounded-full bg-light-surface dark:bg-dark-surface/50 flex items-center justify-center text-light-text-muted dark:text-dark-text-muted group-hover:text-agora-blue transition-colors">
               <PlusCircle className="h-3.5 w-3.5" />
             </div>
-            <p className="text-[9px] font-black text-light-text-muted dark:text-dark-text-muted uppercase tracking-widest font-heading">Set up curriculum</p>
+            <p className="text-[9px] font-black text-light-text-muted dark:text-dark-text-muted uppercase tracking-widest font-heading">Set up scheme</p>
           </div>
         );
     }

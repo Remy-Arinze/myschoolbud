@@ -90,17 +90,22 @@ export function SchemeOfWorkView({
   const { currentType } = useSchoolType();
   const effectiveSchoolType = schoolType || currentType || undefined;
 
-  const { data: response, isLoading, isError, refetch } = useGetSchemeOfWorkForClassQuery(
-    { schoolId, classId, subjectId: selectedSubjectId },
-    { skip: !schoolId || !classId, pollingInterval: 10000 }
-  );
-
-  const { data: activeSessionResponse } = useGetActiveSessionQuery(
+  const { data: activeSessionResponse, isLoading: sessionLoading } = useGetActiveSessionQuery(
     { schoolId, schoolType: effectiveSchoolType },
     { skip: !schoolId },
   );
   const term = activeSessionResponse?.data?.term;
-  const rawCurrentWeek = term?.currentTeachingWeek ?? term?.currentWeek ?? null;
+
+  // Weeks are timed against the current term, so show that term's scheme (not one from another term)
+  const { data: response, isLoading: schemeLoading, isError, refetch } = useGetSchemeOfWorkForClassQuery(
+    { schoolId, classId, subjectId: selectedSubjectId, termId: term?.id },
+    { skip: !schoolId || !classId || sessionLoading, pollingInterval: 10000 }
+  );
+  const isLoading = sessionLoading || schemeLoading;
+  // Before the term starts the session gives no week: treat that as week 0 (everything still to come)
+  const [loadedAt] = useState(() => Date.now());
+  const termNotStarted = !!term?.startDate && new Date(term.startDate).getTime() > loadedAt;
+  const rawCurrentWeek = termNotStarted ? 0 : (term?.currentTeachingWeek ?? term?.currentWeek ?? null);
 
   const [updateWeek, { isLoading: isUpdating }] = useUpdateSchemeOfWorkWeekMutation();
   const [uploadLessonNote, { isLoading: isUploading }] = useUploadSchemeOfWorkLessonNoteMutation();
@@ -117,9 +122,11 @@ export function SchemeOfWorkView({
 
   /** Clamp session week onto dated / catch-up weeks so undated plan weeks are not “this week”. */
   const currentSchoolWeek = useMemo(() => {
-    if (typeof rawCurrentWeek !== 'number' || rawCurrentWeek < 1 || !weeks.length) {
+    if (typeof rawCurrentWeek !== 'number' || !weeks.length) {
       return null;
     }
+    // Term not started: week 0, so every week counts as still to come
+    if (rawCurrentWeek < 1) return 0;
     return Math.min(rawCurrentWeek, maxScheduledWeek || rawCurrentWeek);
   }, [rawCurrentWeek, weeks.length, maxScheduledWeek]);
 
@@ -646,10 +653,9 @@ export function SchemeOfWorkView({
         <div className="max-w-md mx-auto space-y-4 px-6">
           <BookOpen className="h-12 w-12 text-light-text-muted dark:text-dark-text-muted mx-auto opacity-30" />
           <div>
-            <h3 className="text-lg font-bold text-light-text-primary dark:text-dark-text-primary">No Active Scheme of Work</h3>
+            <h3 className="text-lg font-bold text-light-text-primary dark:text-dark-text-primary">No scheme of work yet</h3>
             <p className="text-sm text-light-text-secondary dark:text-dark-text-secondary mt-2">
-              Your School Admin hasn't generated or published a Scheme of Work for this class yet. 
-              {role === 'TEACHER' && " You can request one if the subject curriculum is ready."}
+              The school hasn&apos;t published a scheme of work for this class this term yet.
             </p>
           </div>
           {role !== 'STUDENT' && (
@@ -708,7 +714,7 @@ export function SchemeOfWorkView({
         </div>
       )}
 
-      <CalendarCoverageBanner coverage={scheme.calendarCoverage} variant="imported" />
+      {role !== 'STUDENT' && <CalendarCoverageBanner coverage={scheme.calendarCoverage} variant="class" />}
 
       {/* Overview Card */}
       <Card className="overflow-hidden border-none shadow-premium bg-gradient-to-br from-indigo-600 to-blue-700 dark:from-indigo-900 dark:to-blue-900">
@@ -732,7 +738,7 @@ export function SchemeOfWorkView({
                 <p className="text-blue-100 mt-1 font-medium opacity-90 max-w-2xl">
                   {role === 'STUDENT' 
                     ? "Welcome to your learning journey! Here's what we'll be covering this term, explained simply."
-                    : `Comprehensive weekly delivery plan optimized by Lois AI. Combined version ${scheme.version}.`}
+                    : 'The weekly plan for this class this term. Mark each week once it has been taught.'}
                 </p>
               </div>
 
@@ -822,7 +828,7 @@ export function SchemeOfWorkView({
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-2 py-4 border-t border-light-border dark:border-dark-border opacity-60">
         <div className="flex items-center gap-2 text-xs text-light-text-muted dark:text-dark-text-muted">
            <Info className="w-3.5 h-3.5" />
-           <span>Dynamically generated academic delivery strategy</span>
+           <span>Week dates follow the school calendar and move when it changes</span>
         </div>
         <div className="flex items-center gap-4 text-xs font-medium text-light-text-muted">
            <span className="flex items-center gap-1.5"><FileCheck className="w-3.5 h-3.5" /> Published {new Date(scheme.updatedAt).toLocaleDateString()}</span>

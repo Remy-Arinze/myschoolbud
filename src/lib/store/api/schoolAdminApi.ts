@@ -3726,184 +3726,14 @@ export const schoolAdminApi = apiSlice.injectEndpoints({
       providesTags: (result, error, { curriculumId }) => [{ type: 'Curriculum' as const, id: curriculumId }],
     }),
 
-    createCurriculum: builder.mutation<ResponseDto<Curriculum>, { schoolId: string; curriculumData: CreateCurriculumDto }>({
-      query: ({ schoolId, curriculumData }) => ({
-        url: `/schools/${schoolId}/curriculum`,
-        method: 'POST',
-        body: curriculumData,
-      }),
-      invalidatesTags: (result, error, { curriculumData }) => [
-        { type: 'Curriculum' as const, id: curriculumData.classId },
-        'Curriculum',
-        'Class',
-      ],
-    }),
-
-    generateCurriculum: builder.mutation<
-      ResponseDto<Curriculum>,
-      { schoolId: string; data: GenerateCurriculumDto }
-    >({
-      query: ({ schoolId, data }) => ({
-        url: `/schools/${schoolId}/curriculum/generate`,
-        method: 'POST',
-        body: data,
-      }),
-      invalidatesTags: (result, error, { data }) => [
-        { type: 'Curriculum' as const, id: `summary-${data.classLevelId}` },
-        'Curriculum',
-      ],
-    }),
-
-    bulkGenerateCurriculum: builder.mutation<
-      ResponseDto<{ created: string[]; failed: { subjectId: string; error: string }[] }>,
-      { schoolId: string; data: BulkGenerateCurriculumDto }
-    >({
-      query: ({ schoolId, data }) => ({
-        url: `/schools/${schoolId}/curriculum/generate-bulk`,
-        method: 'POST',
-        body: data,
-      }),
-      invalidatesTags: (result, error, { data }) => [
-        { type: 'Curriculum' as const, id: `summary-${data.classLevelId}` },
-        'Curriculum',
-      ],
-    }),
-
-    updateCurriculum: builder.mutation<
-      ResponseDto<Curriculum>,
-      { schoolId: string; curriculumId: string; data: UpdateCurriculumDto }
-    >({
-      query: ({ schoolId, curriculumId, data }) => ({
-        url: `/schools/${schoolId}/curriculum/${curriculumId}`,
-        method: 'PATCH',
-        body: data,
-      }),
-      invalidatesTags: (result, error, { curriculumId }) => [
-        { type: 'Curriculum' as const, id: curriculumId },
-        'Curriculum',
-      ],
-    }),
-
-    deleteCurriculum: builder.mutation<ResponseDto<void>, { schoolId: string; curriculumId: string }>({
-      query: ({ schoolId, curriculumId }) => ({
-        url: `/schools/${schoolId}/curriculum/${curriculumId}`,
-        method: 'DELETE',
-      }),
-      invalidatesTags: (result, error, { curriculumId }) => [
-        { type: 'Curriculum' as const, id: curriculumId },
-        'Curriculum',
-      ],
-    }),
-
     // ============================================
     // Curriculum Status Endpoints
     // ============================================
-
-    submitCurriculumForApproval: builder.mutation<
-      ResponseDto<Curriculum>,
-      { schoolId: string; curriculumId: string }
-    >({
-      query: ({ schoolId, curriculumId }) => ({
-        url: `/schools/${schoolId}/curriculum/${curriculumId}/submit`,
-        method: 'POST',
-      }),
-      invalidatesTags: (result, error, { curriculumId }) => [
-        { type: 'Curriculum' as const, id: curriculumId },
-        'Curriculum',
-      ],
-    }),
-
-    approveCurriculum: builder.mutation<
-      ResponseDto<Curriculum>,
-      { schoolId: string; curriculumId: string }
-    >({
-      query: ({ schoolId, curriculumId }) => ({
-        url: `/schools/${schoolId}/curriculum/${curriculumId}/approve`,
-        method: 'POST',
-      }),
-      invalidatesTags: (result, error, { curriculumId }) => [
-        { type: 'Curriculum' as const, id: curriculumId },
-        'Curriculum',
-      ],
-    }),
-
-    rejectCurriculum: builder.mutation<
-      ResponseDto<Curriculum>,
-      { schoolId: string; curriculumId: string; reason: string }
-    >({
-      query: ({ schoolId, curriculumId, reason }) => ({
-        url: `/schools/${schoolId}/curriculum/${curriculumId}/reject`,
-        method: 'POST',
-        body: { reason },
-      }),
-      invalidatesTags: (result, error, { curriculumId }) => [
-        { type: 'Curriculum' as const, id: curriculumId },
-        'Curriculum',
-      ],
-    }),
-
-    activateCurriculum: builder.mutation<
-      ResponseDto<Curriculum>,
-      { schoolId: string; curriculumId: string }
-    >({
-      query: ({ schoolId, curriculumId }) => ({
-        url: `/schools/${schoolId}/curriculum/${curriculumId}/activate`,
-        method: 'POST',
-      }),
-      invalidatesTags: (result, error, { curriculumId }) => [
-        { type: 'Curriculum' as const, id: curriculumId },
-        'Curriculum',
-      ],
-    }),
 
     // ============================================
     // Curriculum Progress Endpoints
     // ============================================
 
-    markWeekComplete: builder.mutation<
-      ResponseDto<CurriculumItem>,
-      { schoolId: string; curriculumId: string; weekNumber: number; notes?: string; classId?: string }
-    >({
-      query: ({ schoolId, curriculumId, weekNumber, notes, classId }) => ({
-        url: `/schools/${schoolId}/curriculum/${curriculumId}/weeks/${weekNumber}/complete`,
-        method: 'POST',
-        body: { notes, classId },
-      }),
-      invalidatesTags: (result, error, { curriculumId }) => [
-        { type: 'Curriculum' as const, id: curriculumId },
-        'Curriculum',
-      ],
-    }),
-
-    markWeekInProgress: builder.mutation<
-      ResponseDto<CurriculumItem>,
-      { schoolId: string; curriculumId: string; weekNumber: number; classId?: string }
-    >({
-      query: ({ schoolId, curriculumId, weekNumber, classId }) => ({
-        url: `/schools/${schoolId}/curriculum/${curriculumId}/weeks/${weekNumber}/in-progress`,
-        method: 'POST',
-        body: { classId },
-      }),
-      invalidatesTags: (result, error, { curriculumId }) => [
-        { type: 'Curriculum' as const, id: curriculumId },
-        'Curriculum',
-      ],
-    }),
-
-    skipWeek: builder.mutation<
-      ResponseDto<CurriculumItem>,
-      { schoolId: string; curriculumId: string; weekNumber: number; reason: string; classId?: string }
-    >({
-      query: ({ schoolId, curriculumId, weekNumber, reason, classId }) => ({
-        url: `/schools/${schoolId}/curriculum/${curriculumId}/weeks/${weekNumber}/skip`,
-        method: 'POST',
-        body: { reason, classId },
-      }),
-      invalidatesTags: (result, error, { curriculumId }) => [
-        { type: 'Curriculum' as const, id: curriculumId },
-        'Curriculum',
-      ],
-    }),
     // Grades
     createGrade: builder.mutation<ResponseDto<Grade>, { schoolId: string; gradeData: CreateGradeDto }>({
       query: ({ schoolId, gradeData }) => ({
@@ -4978,23 +4808,9 @@ export const {
   // Timetable-Driven Curriculum hooks
   useGetSubjectsFromTimetableQuery,
   useGetCurriculaSummaryQuery,
-  // Curriculum CRUD hooks
+  // Old curriculum (read-only; superseded by schemes of work)
   useGetCurriculumForClassQuery,
   useGetCurriculumByIdQuery,
-  useCreateCurriculumMutation,
-  useGenerateCurriculumMutation,
-  useBulkGenerateCurriculumMutation,
-  useUpdateCurriculumMutation,
-  useDeleteCurriculumMutation,
-  // Curriculum Status hooks
-  useSubmitCurriculumForApprovalMutation,
-  useApproveCurriculumMutation,
-  useRejectCurriculumMutation,
-  useActivateCurriculumMutation,
-  // Curriculum Progress hooks
-  useMarkWeekCompleteMutation,
-  useMarkWeekInProgressMutation,
-  useSkipWeekMutation,
   // Grade hooks
   useCreateGradeMutation,
   useBulkCreateGradesMutation,

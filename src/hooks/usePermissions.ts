@@ -253,6 +253,9 @@ export const ROUTE_PERMISSIONS: Record<string, { resource: PermissionResource; t
   '/dashboard/school/exam-timetables': { resource: PermissionResource.TIMETABLES, type: PermissionType.READ }, // redirects to timetables?tab=exam
   '/dashboard/school/timetable': { resource: PermissionResource.TIMETABLES, type: PermissionType.READ },
 
+  // Scheme of work coverage
+  '/dashboard/school/scheme-of-work': { resource: PermissionResource.SCHEME_OF_WORK, type: PermissionType.READ },
+
   // Calendar
   '/dashboard/school/calendar': { resource: PermissionResource.EVENTS, type: PermissionType.READ },
 
